@@ -19,7 +19,7 @@ Renderer::~Renderer()
 
 void Renderer::clear()
 {
-    SDL_SetRenderDrawColor(renderer, 0, 90, 180, 255);
+    SDL_SetRenderDrawColor(renderer, clearColor.r, clearColor.g, clearColor.b, clearColor.a);
     SDL_RenderClear(renderer);
 }
 
