@@ -18,7 +18,7 @@ cmake --build build --config Release --target ashah_game ashah_server ashah_game
 ./build/Release/ashah_game
 ```
 
-Keep `Games/ashah/assets/` in place and run the game from the repository root.
+Keep `Games/ashah/Game-1/assets/` in place and run the game from the repository root.
 Use `build/Release/ashah_game` after rebuilding so you launch the current version.
 On keyboards with media keys, use Fn with F5/F6/F7 if needed.
 
@@ -226,7 +226,7 @@ write-up and screenshot appendix are separate submission deliverables.
 
 ## References and attribution
 
-The game uses the team's shared engine and the artwork in `Games/ashah/assets/`.
+The game uses the team's shared engine and the artwork in `Games/ashah/Game-1/assets/`.
 
 - [A history the player can read: what an event log should record](https://dev.to/idlecultivation/a-history-the-player-can-read-what-an-event-log-should-record-37od): readable outcomes and fewer repeated entries.
 - [Testing a deterministic browser game](https://dev.to/yulingg_zhang_dfbce7a345a/testing-a-deterministic-browser-game-seeds-replay-and-invalid-state-12ob): input history and repeatability checks.

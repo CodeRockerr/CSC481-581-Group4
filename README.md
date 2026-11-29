@@ -10,7 +10,7 @@ separate work.
 
 | Team member | Individual game | Guide |
 | --- | --- | --- |
-| Adit Jigneshbhai Shah | Lost Under the Sea: Abyss Run | [Game guide](Games/ashah/README.md) |
+| Adit Jigneshbhai Shah | Lost Under the Sea: Abyss Run | [Game guide](Games/ashah/Game-1/README.md) |
 | Sai Sumedh Kaveti | Cave Ninja | [Game guide](Games/skaveti/README.md) |
 | Yeva Mheryan | Hello Kitty Adventure | [Game guide](Games/ymherya/README.md) |
 
@@ -693,7 +693,7 @@ and actual submissions remain separate deliverables.
 ```text
 Engine/include/   Shared engine interfaces and components
 Engine/src/       Graphics, physics, timing, objects, events, replay, and networking
-Games/ashah/      Lost Under the Sea: Abyss Run
+Games/ashah/Game-1/  Lost Under the Sea: Abyss Run
 Games/skaveti/    Cave Ninja
 Games/ymherya/    Hello Kitty Adventure
 Tests/            Shared tests and the headless networking benchmark client
