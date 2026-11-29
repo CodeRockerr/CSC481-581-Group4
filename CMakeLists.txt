@@ -151,6 +151,16 @@ if(BUILD_TESTING)
         TIMEOUT 20
     )
 
+    add_executable(midnight_city_network_test
+        ${MIDNIGHT_GAME}/RaceNetworkTest.cpp
+        ${MIDNIGHT_GAME}/RaceNetwork.cpp
+        ${MIDNIGHT_GAME}/Race.cpp
+        Engine/src/Server.cpp
+    )
+    target_link_libraries(midnight_city_network_test PRIVATE engine)
+    add_test(NAME midnight_city_network_test COMMAND midnight_city_network_test)
+    set_tests_properties(midnight_city_network_test PROPERTIES RUN_SERIAL TRUE TIMEOUT 20)
+
     add_executable(pool_allocator_test Tests/PoolAllocatorTest.cpp)
     target_include_directories(pool_allocator_test PRIVATE Engine/include)
     add_test(NAME pool_allocator_test COMMAND pool_allocator_test)
