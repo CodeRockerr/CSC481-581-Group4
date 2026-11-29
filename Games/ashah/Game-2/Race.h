@@ -3,6 +3,7 @@
 #include "Components.h"
 #include "EventObjects.h"
 #include "GamePlayEvents.h"
+#include "MovementPath.h"
 #include "Track.h"
 
 #include <array>
@@ -11,6 +12,7 @@
 namespace midnight
 {
 enum class Stage { Ready, Countdown, Running, Finished };
+enum class Recovery { Guardrail, Sweeper, ServiceVan, Barricade };
 
 struct RaceState
 {
@@ -27,11 +29,12 @@ struct RaceState
     float cooldown = 0;
     float recoveryTime = 0;
     float markDelay = 0;
-    bool throttle = false;
+    bool reverse = false;
+    bool practice = false;
+    Recovery recoveryCause = Recovery::Guardrail;
     bool boostPressed = false;
     bool waitingForSpawn = false;
-    Point recoveryPosition = Track::Grid;
-    float recoveryAngle = Track::GridHeading;
+    int lastGate = -1;
 };
 
 class Race
@@ -39,11 +42,16 @@ class Race
 public:
     static constexpr int CarSize = 64;
     static constexpr int CarFrames = 48;
-    static constexpr int PoolCapacity = 56;
+    static constexpr int CarLayer = 4;
+    static constexpr int RemoteCarLayer = 3;
+    static constexpr int PoolCapacity = 72;
     static constexpr int MaxMarks = 36;
     static constexpr float QualifyingTime = 55.0f;
     static constexpr const char *BoostAction = "nitro";
-    static constexpr const char *ThrottleAction = "throttle";
+    static constexpr const char *ArrowBoostAction = "nitro_arrow";
+    static constexpr const char *ReverseAction = "reverse";
+    static constexpr EventType CheckpointEvent = EventTypes::FirstGame + 40;
+    static constexpr uint16_t RacerKind = NetKind::FirstGameKind + 40;
     static constexpr const char *StartAction = "start_race";
     static constexpr const char *RestartAction = "restart_race";
 
@@ -52,6 +60,8 @@ public:
         RaceState state;
         Point position;
         Point velocity;
+        float trafficTime;
+        GameplayEvents::TransientState contacts;
     };
 
     Race(GameObjectManager &objects, EventManager &events, Camera &camera);
@@ -60,13 +70,18 @@ public:
     Race(const Race &) = delete;
     Race &operator=(const Race &) = delete;
 
+    static void bindInput();
     GameObject &car() { return racer; }
+    GameObject &sweeper() { return *traffic[0]; }
+    GameObject &serviceVan() { return *traffic[1]; }
+    GameObject &barricade() { return barrier; }
     const RaceState &state() const { return progress; }
     Point position() const;
     float speed() const;
+    Point recoveryPosition() const;
     Snapshot capture() const;
     void restore(const Snapshot &snapshot);
-    void advance(float delta);
+    void advance(float delta, double scale = 1.0);
     void input(const char *action, float value = 1);
 
 private:
@@ -78,7 +93,7 @@ private:
 
     void reset(Stage stage);
     void onInput(const Event &event);
-    void step(float dt, float steering, bool brake, bool reverse);
+    bool step(float dt, float steering, bool throttle, bool brake);
     void passGate(Point before, Point after);
     void moveTo(Point pos);
     void hitRail(Point normal, float impact);
@@ -86,13 +101,15 @@ private:
     void clearMarks();
     void makeMark(Point pos);
     void updateCarFrame();
+    void resetTraffic(float elapsed);
 
     GameObjectManager &objects;
     EventManager &events;
     GameplayEvents gameplay;
     GameObject &racer;
     GameObject &rail;
-    GameObject &recovery;
+    std::array<GameObject *, 2> traffic;
+    GameObject &barrier;
     Transform &transform;
     PhysicsBody &body;
     Sprite &carSprite;
