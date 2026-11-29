@@ -14,7 +14,7 @@ configuration, which needs an internet connection.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-cmake --build build --config Release --target ashah_game ashah_server ashah_gameplay_test ashah_m4_test --parallel 4
+cmake --build build --config Release --target ashah_game ashah_server ashah_gameplay_test ashah_m4_test ashah_m5_test --parallel 4
 ./build/Release/ashah_game
 ```
 
@@ -29,6 +29,7 @@ On keyboards with media keys, use Fn with F5/F6/F7 if needed.
 | Enter / Space | Start from the title screen |
 | A / D or Left / Right | Walk or steer |
 | Space / W / Up | Fresh press jumps; hold to swim upward |
+| A + Space / D + Space | Current Dash left/right while swimming |
 | S / Down | Dive or drop through underwater shelves |
 | E | Sonar pulse; four-second cooldown |
 | H | Show or hide the recent event history |
@@ -47,6 +48,10 @@ The abyss still costs a life. At zero lives, press R to start a new dive.
 To win, collect all nine pearls, including the circular-shelf pearl, visit the
 recovery bed at the bottom, and return through the buoy opening from below.
 Victory freezes the scene.
+
+Current Dash is a short sideways burst with a one-second cooldown in player time.
+Release at least one key before trying again. Steering and swimming still work
+on their own. Dash gives no hazard immunity.
 
 Press H to see the six most recent outcomes, newest first. Each line names what
 happened and its event type, such as a collected pearl, life lost, checkpoint spawn,
@@ -142,6 +147,8 @@ are presentation controls, not recorded gameplay actions.
 | Replay | Save the starting state and replay input with recorded timing. Regenerate collisions, deaths, and spawns through normal handlers to avoid applying effects twice. |
 | Fish contact | Shared rectangular checks find possible contacts. Visible sprite pixels confirm fish damage, so transparent corners are safe. |
 | Event history | Keep six gameplay outcomes without movement key messages. Replay restores the history; H stays a viewer preference. |
+| Current Dash | Shared Input chords trigger game-owned movement. The dash uses the same motion, collision and timing rules as normal swimming. |
+| Dash trail | A separate 32-slot GameObjectManager uses the shared pool allocator. Expired bubbles free their slots. A full pool drops decorative bubbles. |
 
 The game keeps its own swimming, pearl, life, and mission rules. The shared engine
 provides the loop, objects, physics, event manager, networking, and replay controller.
@@ -154,12 +161,14 @@ The `.h` files organize game code and do not create a separate engine.
 | `main.cpp` | Assets, scene, frame loop, network/replay integration, HUD |
 | `SeaEvents.h` | Game handlers, pickups, death rules, sonar, counters, event history |
 | `SeaReplay.h` | Value snapshots and component restoration |
+| `SeaDashTrail.h` | Pooled bubbles for Current Dash |
 | `SeaLevel.h`, `SeaGameplay.h`, `SeaVisuals.h` | Existing world, movement, and artwork helpers |
 | `server.cpp` | Existing scene for the shared server |
 | `GameplayTest.cpp` | Existing movement/mission tests |
 | `Milestone4Test.cpp` | Events, protection, repeated replay, network sonar tests |
+| `Milestone5Test.cpp` | Dash activation, pause, cooldown, pool reuse, respawn and replay checks |
 
-## How to test Milestones 1-4
+## How to test Milestones 1-5
 
 Build using the commands above and run each test from the repository root.
 For manual checks, launch `./build/Release/ashah_game` and press Enter.
@@ -215,10 +224,28 @@ ctest --test-dir build -C Release -R '^ashah_(gameplay|route)_test$' --output-on
 ctest --test-dir build -C Release -R '^ashah_(m4|sonar_binary|sonar_text)_test$' --output-on-failure
 ```
 
-To run all seven game checks together:
+### Milestone 5: Current Dash and pooled trail
+
+1. Jump off the dock and get into open water. Press H, then press A + Space or D + Space.
+   Check the sideways burst, cyan bubbles, and Current Dash entry in the event history.
+2. Hold both keys to check that the dash fires once. Release and try again before
+   the one-second cooldown expires. After the cooldown, a new press can dash again.
+3. Use H to compare `POOL 0/32` before the dash, the active bubble count immediately
+   afterward, and the return to zero. `PEAK` retains the highest simultaneous usage
+   during the session. P freezes the trail and dash timers.
+4. While offline, press F5, dash, then press F6 and wait for LIVE. Press F7 to play
+   the clip. The dash should occur in the same direction and follow the same motion.
+   Respawning clears active bubbles and dash timers.
 
 ```sh
-ctest --test-dir build -C Release -R '^ashah_.*_test$' --output-on-failure
+ctest --test-dir build -C Release -R '^ashah_m5_test$' --output-on-failure
+```
+
+Phase 0 comparison baseline is commit `3e11a1e` before the dash upgrade.
+Run all eight game checks serially from the repository root:
+
+```sh
+ctest --test-dir build -C Release -j 1 -R '^ashah_.*_test$' --output-on-failure
 ```
 
 All checks should pass. These tests verify the game features; the individual
