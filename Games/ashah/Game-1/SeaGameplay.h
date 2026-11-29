@@ -71,10 +71,24 @@ namespace Sea
         bool grounded = false, wasSubmerged = false, enteredWater = false;
         uint32_t ridingId = 0;
         float coyoteTime = 0, jumpBuffer = 0, dropTime = 0, jumpDetachTime = 0;
+        int dashDirection = 0;
+        float dashRemaining = 0, dashCooldown = 0;
     };
+    constexpr float DashDuration = .18f;
+    constexpr float DashCooldown = 1.f;
+    constexpr float DashSpeed = 680.f;
     inline bool isSwimming(const Transform &t, const PlayerMotion &motion)
     {
         return !motion.grounded && t.y + t.height > SurfaceY;
+    }
+    inline bool startCurrentDash(const Transform &t, PlayerMotion &motion, int direction)
+    {
+        if (!isSwimming(t, motion) || motion.dashCooldown > 0)
+            return false;
+        motion.dashDirection = direction;
+        motion.dashRemaining = DashDuration;
+        motion.dashCooldown = DashCooldown;
+        return true;
     }
     inline int diverFrame(const Transform &t, const PlayerMotion &motion,
                           float elapsed, bool moving, bool powered)
@@ -147,7 +161,12 @@ namespace Sea
             const float targetX = axis * (powered ? BoostSpeed : MoveSpeed) + current;
 
             const float response = wet > .1f && !motion.grounded ? 4.8f : 18.f;
+            if (!isSwimming(t, motion))
+                motion.dashRemaining = 0;
+            const float dashStep = std::min(dt, motion.dashRemaining);
             body.velocityX += (targetX - body.velocityX) * std::min(1.f, response * dt);
+            if (dashStep > 0)
+                body.velocityX += (motion.dashDirection * DashSpeed - body.velocityX) * (dashStep / dt);
             if (wet > .1f && !motion.grounded)
             {
                 motion.enteredWater |= !motion.wasSubmerged && wet > .8f;
@@ -202,6 +221,15 @@ namespace Sea
                 body.velocityY = 0;
                 motion.grounded = true;
                 motion.jumpBuffer = 0;
+            }
+            motion.dashRemaining = std::max(0.f, motion.dashRemaining - dt);
+            motion.dashCooldown = std::max(0.f, motion.dashCooldown - dt);
+            if (!isSwimming(t, motion))
+                motion.dashRemaining = 0;
+            if (dashStep > 0 && motion.dashRemaining == 0)
+            {
+                const float speed = powered ? BoostSpeed : MoveSpeed;
+                body.velocityX = std::clamp(body.velocityX, -speed, speed);
             }
         }
     }
