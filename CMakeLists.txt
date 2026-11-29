@@ -35,6 +35,7 @@ add_subdirectory(Engine)
 add_subdirectory(Games/skaveti)
 add_subdirectory(Games/ymherya)
 add_subdirectory(Games/ashah/Game-1)
+add_subdirectory(Games/ashah/Game-2)
 
 add_executable(engine_server
     ServerMain.cpp
@@ -136,6 +137,20 @@ target_link_libraries(gameplay_systems_test PRIVATE
 
 
 if(BUILD_TESTING)
+    set(MIDNIGHT_GAME Games/ashah/Game-2)
+    add_executable(midnight_city_test
+        ${MIDNIGHT_GAME}/RaceTest.cpp
+        ${MIDNIGHT_GAME}/Race.cpp
+        ${MIDNIGHT_GAME}/RaceView.cpp
+    )
+    target_link_libraries(midnight_city_test PRIVATE engine)
+    add_dependencies(midnight_city_test midnight_city_assets)
+    add_test(NAME midnight_city_test COMMAND midnight_city_test)
+    set_tests_properties(midnight_city_test PROPERTIES
+        ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
+        TIMEOUT 20
+    )
+
     add_executable(pool_allocator_test Tests/PoolAllocatorTest.cpp)
     target_include_directories(pool_allocator_test PRIVATE Engine/include)
     add_test(NAME pool_allocator_test COMMAND pool_allocator_test)
