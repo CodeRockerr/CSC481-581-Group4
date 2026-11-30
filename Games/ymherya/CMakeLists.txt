@@ -9,3 +9,5 @@ if(BUILD_TESTING)
     add_executable(ymherya_rescue_test RescueTrackerTest.cpp)
     add_test(NAME ymherya_rescue_test COMMAND ymherya_rescue_test)
 endif()
+
+add_subdirectory(ymherya_invaders)
