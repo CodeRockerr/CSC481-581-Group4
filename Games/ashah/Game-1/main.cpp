@@ -1,5 +1,6 @@
 #include "SeaLevel.h"
 #include "SeaGameplay.h"
+#include "SeaDashTrail.h"
 #include "SeaVisuals.h"
 #include "SeaEvents.h"
 #include "SeaReplay.h"
@@ -68,7 +69,7 @@ namespace
             const char *basePath = SDL_GetBasePath();
             const std::string base = basePath ? basePath : "";
             for (const std::string &candidate : {"assets/" + name, base + "assets/" + name,
-                                                 base + "../../Games/ashah/assets/" + name})
+                                                 base + "../../Games/ashah/Game-1/assets/" + name})
             {
                 surface = loadImage(candidate.c_str());
                 if (surface)
@@ -306,7 +307,7 @@ int runGame(int argc, char *argv[])
     int assetCount = 0;
     auto load = [&](const char *name, int frames = 1)
     {
-        const std::string path = "Games/ashah/assets/" + std::string(name);
+        const std::string path = "Games/ashah/Game-1/assets/" + std::string(name);
         auto *texture = loadTexture(renderer, path.c_str(), std::string(name) != "background.png", frames);
         textures.push_back(texture);
         ++assetCount;
@@ -343,8 +344,8 @@ int runGame(int argc, char *argv[])
     auto optionalArt = [&](const char *name, bool transparent, int frames = 1) -> SDL_Texture *
     {
         const std::string base = SDL_GetBasePath() ? SDL_GetBasePath() : "";
-        for (const auto &path : {"Games/ashah/assets/" + std::string(name), "assets/" + std::string(name),
-                                 base + "assets/" + name, base + "../../Games/ashah/assets/" + name})
+        for (const auto &path : {"Games/ashah/Game-1/assets/" + std::string(name), "assets/" + std::string(name),
+                                 base + "assets/" + name, base + "../../Games/ashah/Game-1/assets/" + name})
             if (std::filesystem::exists(path))
             {
                 ++assetCount;
@@ -526,6 +527,7 @@ int runGame(int argc, char *argv[])
     playerTime.setScale(options.speed);
     Sea::Progress progress;
     Sea::PlayerMotion motion;
+    Sea::DashTrail dashTrail;
     bool titleScreen = (!options.smokeTest && !options.verifyRun && !options.verifyPause && !options.verifyFoundations && !net && !peers) ||
                        (options.smokeTest && options.previewCheckpoint == 7);
     std::unordered_map<uint32_t, SDL_FPoint> previousGround, previousFish;
@@ -546,6 +548,7 @@ int runGame(int argc, char *argv[])
     Sea::Events gameEvents(engine, player, progress, motion, pearlIds, say, [&]()
     {
         ++respawnCount;
+        dashTrail.clear();
         camera.setPosition(0, player.get<Transform>()->y - 250);
         pit.get<DeathZone>()->armed = true;
     }, net != nullptr);
@@ -565,6 +568,15 @@ int runGame(int argc, char *argv[])
     };
     gameEvents.onStart = [&]() { titleScreen = false; };
     gameEvents.onRestart = restart;
+    Sea::registerDashChords();
+    gameEvents.onDash = [&](int direction)
+    {
+        const auto &t = *player.get<Transform>();
+        if (titleScreen || !Sea::startCurrentDash(t, motion, direction))
+            return false;
+        dashTrail.emit(t, direction, bubbleArt);
+        return true;
+    };
     auto endDive = [&]()
     {
         player.get<PhysicsBody>()->velocityX = player.get<PhysicsBody>()->velocityY = 0;
@@ -697,6 +709,8 @@ int runGame(int argc, char *argv[])
         Sea::restoreObjects(objects, state.objects);
         progress = state.progress; motion = state.motion;
         gameEvents.restore(state.events);
+        InputSystem::resetChords();
+        dashTrail.clear();
         sceneSeconds = state.sceneSeconds; messageTime = state.messageTime;
         camera.setPosition(state.cameraX, state.cameraY);
         titleScreen = state.titleScreen; wasPaused = state.wasPaused;
@@ -715,9 +729,20 @@ int runGame(int argc, char *argv[])
                              9, 3, {160, 230, 235, 205});
         SDL_SetRenderTarget(renderer, nullptr);
         SDL_SetRenderTarget(renderer, hudTexture);
+        dashTrail.draw(renderer, 1280, 720, camera);
         SeaVisuals::rect(renderer, 20, 588, 1240, 28, {3, 20, 36, 230});
         SeaVisuals::text(renderer, 32, 597, 1, {148, 240, 232, 255}, gameEvents.status());
-        if (gameEvents.historyVisible && !titleScreen) SeaVisuals::eventHistory(renderer, gameEvents.recentEvents());
+        if (gameEvents.historyVisible && !titleScreen)
+        {
+            SeaVisuals::eventHistory(renderer, gameEvents.recentEvents());
+            SeaVisuals::rect(renderer, 24, 400, 400, 29, {3, 20, 36, 240});
+            const std::string dash = motion.dashRemaining > 0 ? "ACTIVE" :
+                motion.dashCooldown > 0 ? "COOLDOWN" :
+                Sea::isSwimming(*player.get<Transform>(), motion) ? "READY" : "SWIM ONLY";
+            SeaVisuals::text(renderer, 36, 411, 1, {148, 240, 232, 255},
+                            "DASH " + dash + "  POOL " + std::to_string(dashTrail.inUse()) + "/" +
+                            std::to_string(dashTrail.capacity()) + "  PEAK " + std::to_string(dashTrail.peak()));
+        }
         SDL_SetRenderTarget(renderer, nullptr);
     };
     auto replayControl = [&](EventType type)
@@ -825,6 +850,8 @@ int runGame(int argc, char *argv[])
         if (!progress.finished()) sceneSeconds += realDelta;
         const float dt = playerTime.isPaused() || titleScreen ? 0.f : options.verifyRun ? realDelta
             : realDelta * static_cast<float>(playerTime.getScale());
+        if (progress.finished()) dashTrail.clear();
+        else dashTrail.update(dt);
         progress.tick(dt, playerTime.isPaused() || titleScreen ? 0.f : realDelta);
         messageTime = std::max(0.f, messageTime - dt);
         gameEvents.tick(titleScreen || progress.finished() ? 0.f : realDelta);
@@ -959,6 +986,7 @@ int runGame(int argc, char *argv[])
             }
         }
         const SDL_FRect before = Sea::bounds(player);
+        const int dashFacing = motion.dashRemaining > 0 ? motion.dashDirection : 0;
         const int respawnsBeforeContact = respawnCount;
         if (!progress.finished())
         {
@@ -973,8 +1001,8 @@ int runGame(int argc, char *argv[])
         else body.velocityX = body.velocityY = 0;
         if (!progress.finished())
         {
-            if (axis) sprite.flipHorizontal = axis < 0;
-            sprite.frame = Sea::diverFrame(t, motion, progress.elapsed, axis != 0, progress.powered());
+            if (dashFacing || axis) sprite.flipHorizontal = dashFacing ? dashFacing < 0 : axis < 0;
+            sprite.frame = Sea::diverFrame(t, motion, progress.elapsed, dashFacing || axis != 0, progress.powered());
             sprite.color.a = progress.graceTime > 0 && static_cast<int>(progress.elapsed * 10) % 2 ? 130 : 255;
         }
         const float seconds = sceneSeconds;
@@ -1012,7 +1040,12 @@ int runGame(int argc, char *argv[])
                 }
             }
             if (Sea::crossesExit(before, Sea::bounds(player), motion, progress))
-            { progress.won = true; body.velocityX = body.velocityY = 0; }
+            {
+                progress.won = true;
+                motion.dashRemaining = 0;
+                dashTrail.clear();
+                body.velocityX = body.velocityY = 0;
+            }
 
         }
 

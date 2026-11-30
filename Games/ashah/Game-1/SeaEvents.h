@@ -4,6 +4,7 @@
 #include "DeathZone.h"
 #include "EventObjects.h"
 #include "GamePlayEvents.h"
+#include "InputSystem.h"
 #include <cmath>
 #include <functional>
 #include <sstream>
@@ -11,6 +12,14 @@
 namespace Sea
 {
     constexpr EventType SonarEvent = EventTypes::FirstGame + 20;
+    constexpr const char *DashLeft = "current_dash_left";
+    constexpr const char *DashRight = "current_dash_right";
+
+    inline void registerDashChords()
+    {
+        InputSystem::registerChord(DashLeft, {SDL_SCANCODE_A, SDL_SCANCODE_SPACE});
+        InputSystem::registerChord(DashRight, {SDL_SCANCODE_D, SDL_SCANCODE_SPACE});
+    }
 
     struct EventCounts
     {
@@ -51,6 +60,7 @@ namespace Sea
                 const bool abyss = cause && cause->has<DeathZone>();
                 if (!abyss && this->progress.protectedNow()) return std::nullopt;
                 if (!this->progress.loseLife()) return std::nullopt;
+                this->motion.dashRemaining = 0;
                 remember("Life lost (" + std::to_string(this->progress.health) + " left) - Death");
                 auto *body = this->player.get<PhysicsBody>();
                 body->velocityX = body->velocityY = 0;
@@ -82,6 +92,15 @@ namespace Sea
                 if (input->action == "start" && onStart) onStart();
                 if (input->action == "restart" && onRestart) onRestart();
                 if (input->action == "sonar") emitSonar();
+                if ((input->action == DashLeft || input->action == DashRight) &&
+                    (event.origin == EventOrigin::Local || event.origin == EventOrigin::Replay) &&
+                    !this->progress.finished() && !this->engine.getTimeline(Engine::PlayerTime).isPaused())
+                {
+                    const int direction = input->action == DashLeft ? -1 : 1;
+                    const auto *intent = this->player.get<PlayerIntent>();
+                    if (intent && intent->moveX == direction && onDash && onDash(direction))
+                        remember(direction < 0 ? "Current Dash left - Input" : "Current Dash right - Input");
+                }
             }));
             subscriptions.push_back(events.subscribe(SonarEvent, [this](const Event &event) { receiveSonar(event); }));
             subscriptions.push_back(events.subscribeAll([this](const Event &event)
@@ -164,6 +183,7 @@ namespace Sea
         }
 
         std::function<void()> onStart, onRestart;
+        std::function<bool(int)> onDash;
         EventCounts counts;
         SonarState sonar;
         bool historyVisible = false;
