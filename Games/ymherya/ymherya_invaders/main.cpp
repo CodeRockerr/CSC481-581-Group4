@@ -220,8 +220,8 @@ int main(int, char *[])
     events.subscribe(EventTypes::Input, [&](const Event &event)
                      {
         const auto *input = std::get_if<InputEvent>(&event.payload);
-        if (!input || state != State::Playing)
-            return;
+        if (!input || state != State::Playing || playerTime.isPaused())
+            return; // no shots while paused
         if (input->action == InputActions::JumpPressed && input->value != 0.0f)
             wantNormal = true;
         else if (input->action == ChordSpread || input->action == ChordSpreadArrow)

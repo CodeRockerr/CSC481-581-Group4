@@ -35,7 +35,6 @@ add_subdirectory(Engine)
 add_subdirectory(Games/skaveti)
 add_subdirectory(Games/ymherya)
 add_subdirectory(Games/ashah/Game-1)
-add_subdirectory(Games/ymherya/ymherya_invaders)
 
 add_executable(engine_server
     ServerMain.cpp
@@ -137,6 +136,14 @@ target_link_libraries(gameplay_systems_test PRIVATE
 
 
 if(BUILD_TESTING)
+    add_executable(pool_allocator_test Tests/PoolAllocatorTest.cpp)
+    target_include_directories(pool_allocator_test PRIVATE Engine/include)
+    add_test(NAME pool_allocator_test COMMAND pool_allocator_test)
+    set_tests_properties(pool_allocator_test PROPERTIES TIMEOUT 10)
+    add_executable(pooled_object_manager_test Tests/PooledObjectManagerTest.cpp)
+    target_link_libraries(pooled_object_manager_test PRIVATE engine)
+    add_test(NAME pooled_object_manager_test COMMAND pooled_object_manager_test)
+    set_tests_properties(pooled_object_manager_test PROPERTIES TIMEOUT 10)
     add_executable(event_manager_test Tests/EventManagerTest.cpp)
     target_link_libraries(event_manager_test PRIVATE engine)
     add_test(NAME event_manager_test COMMAND event_manager_test)
@@ -155,10 +162,12 @@ if(BUILD_TESTING)
     add_test(NAME net_events_test COMMAND net_events_test)
 
     # --- Milestone 5: input chords ---
+    # Detector only (no engine objects): compiled with just InputChord.cpp and SDL.
     add_executable(input_chord_test Tests/InputChordTest.cpp Engine/src/InputChord.cpp)
     target_include_directories(input_chord_test PRIVATE Engine/include)
     target_link_libraries(input_chord_test PRIVATE SDL3::SDL3)
     add_test(NAME input_chord_test COMMAND input_chord_test)
+    # Through InputSystem::poll, EventManager and ReplayController.
     add_executable(input_chord_integration_test Tests/InputChordIntegrationTest.cpp)
     target_link_libraries(input_chord_integration_test PRIVATE engine)
     add_test(NAME input_chord_integration_test COMMAND input_chord_integration_test)
