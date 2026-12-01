@@ -147,3 +147,69 @@ Milestone 2 time controls (only the local ninja changes):
 - `Games/skaveti/CaveLevel.h`: level layout shared by the game and the server (Milestone 3)
 - `Games/skaveti/assets/`: images
 - `Engine/`: the shared team engine
+
+## Milestone 5: Space Invaders and Brick Breaker
+
+Two new non-platformer games on the same engine. Both keep every GameObject in a fixed
+pool (`GameObjectManager::usePool`), so the POOL gauge in the top-right corner shows real
+engine numbers. All art (pixel-art sprites, the font, backgrounds) is generated in code at
+startup in `common/ArcadeArt.h`, so there are no image files to ship. Build as above, then from the repository root:
+
+    ./build/Release/skaveti_invaders
+    ./build/Release/skaveti_breaker
+
+No server, assets or network are needed.
+
+### Space Invaders (`SpaceInvaders/`)
+
+5 rows x 11 invaders that march sideways, step down at the walls and speed up as they die.
+The lowest invader in a random column shoots back. You lose when your 3 lives are gone or
+the formation reaches your ship. Every kill bursts into pooled particles. Pool: 320 slots.
+
+| Key | Action |
+| --- | --- |
+| A / D or Left / Right | Move the ship |
+| Space / W / Up | Fire |
+| **Left + Right together** (A + D) | **Chord: five-bullet spread shot** (3 s cooldown, HUD gauge) |
+| Enter | Restart after a win or loss |
+| P, 1 / 2 / 3 | Pause, half / normal / double speed (engine keys) |
+
+### Brick Breaker (`BrickBreaker/`)
+
+6 x 12 bricks; the top two rows take two hits. The ball's bounce angle depends on where it
+lands on the paddle. Losing every ball costs a life (it goes through the engine's
+Death -> Spawn events). Steel bricks crack on the first hit. Broken bricks throw pooled
+shards that fall under the engine's gravity, and every ball leaves a pooled light trail.
+Pool: 340 slots; trails and shards may never use the last 30, so multiball always has room.
+
+| Key | Action |
+| --- | --- |
+| A / D or Left / Right | Move the paddle |
+| Space / W / Up | Serve the ball |
+| **Left + Right together** (A + D) | **Chord: multiball, every ball splits into three** (6 s cooldown, HUD gauge) |
+| Enter | Restart after a win or loss |
+| P, 1 / 2 / 3 | Pause, half / normal / double speed (engine keys) |
+
+In both games the chord's keys already move the player on their own. Each game registers the
+chord once with the engine's chord system (`InputSystem::registerChord`, via
+`Arcade::registerMoveChord` in `common/ArcadeKit.h`): A+D as `chord_spread_shot` /
+`chord_multiball`, and Left+Right arrows under the same name plus `_arrows`. The engine raises
+one Input event per press (a key must be released before it fires again), and the game's
+handler reacts to it. Held together the two keys also cancel each other's movement (axis 0),
+so the ship or paddle stands still while the chord fires.
+
+### Automated playthroughs
+
+    ctest --test-dir build -C Release -R "skaveti_(invaders|breaker)_test" --output-on-failure
+
+Each runs the real game with a scripted player at 4x speed: play to the end, restart, lose
+on purpose, restart. It fails if the pool and the manager ever disagree, if a restart does
+not return to the starting state, or (Brick Breaker) if the multiball chord never fires.
+Add `--shots <prefix>` when running an executable with `--verify` to save BMP screenshots.
+
+### Code reuse
+
+    python3 Tools/reuse_diff.py
+
+reports line counts and pairwise diffs between Cave Ninja, Space Invaders and Brick
+Breaker, plus how much of the engine changed this milestone.
