@@ -20,8 +20,8 @@ constexpr std::array<float, 2> TopSpeed{460, 425};
 constexpr float ShotLife = 5, ResultSeconds = .8f;
 constexpr float Degrees = 0.0174532925f;
 constexpr std::array<std::array<float, 2>, 2> ShotSize{{{42, 24}, {76, 38}}};
-constexpr SDL_FRect Barrier{610, 546, 60, 40};
-constexpr SDL_FRect Drone{608, 386, 64, 28};
+constexpr SDL_FRect Barrier{595, 554, 90, 32};
+constexpr SDL_FRect Drone{598, 386, 84, 28};
 
 float droneX(float time) { return Drone.x + 162 * std::sin(1.35f * time); }
 
@@ -134,18 +134,30 @@ void Match::wait() { if (state.phase != Phase::Waiting) reset(Phase::Waiting, fa
 void Match::reset(Phase phase, bool preserveScore)
 {
     clearShots();
-    const auto previous = state;
+    auto previous = std::move(state);
     state = {};
     state.phase = phase;
     state.soloHero = previous.soloHero;
     state.id = previous.id + 1;
     if (preserveScore)
+    {
         state.turn.hero = (previous.fighters[0].wins + previous.fighters[1].wins) % 2;
+        state.history = std::move(previous.history);
+    }
     deathPending = false;
     for (int i = 0; i < 2; ++i)
     {
-        state.fighters[i].wins = preserveScore ? previous.fighters[i].wins : 0;
-        state.fighters[i].superReady = !preserveScore || previous.fighters[i].superReady;
+        if (preserveScore)
+        {
+            auto &fighter = state.fighters[i];
+            const auto &last = previous.fighters[i];
+            fighter.wins = last.wins;
+            fighter.superReady = last.superReady;
+            fighter.shields = last.shields;
+            fighter.shots = last.shots;
+            fighter.hits = last.hits;
+            fighter.damageDealt = last.damageDealt;
+        }
         state.fighters[i].facing = i == 0 ? 1 : -1;
         auto &hero = *fighters[i];
         auto &t = *hero.get<Transform>();
@@ -245,6 +257,7 @@ void Match::fire()
     turn.phase = ShotPhase::Flight;
     turn.charging = false;
     turn.time = 0;
+    ++fighter.shots;
     fighter.attack = .23f;
     if (super)
         fighter.superReady = false;
@@ -252,10 +265,22 @@ void Match::fire()
 
 void Match::endShot(HitSpot spot, int damage)
 {
+    recordShot(spot, damage, state.turn.hero);
     state.turn.phase = ShotPhase::Result;
     state.turn.spot = spot;
     state.turn.damage = damage;
-    state.turn.time = ResultSeconds;
+    state.turn.time = state.turn.guardHit ? 1.2f : ResultSeconds;
+    state.turn.guarding = false;
+}
+
+void Match::recordShot(HitSpot spot, int damage, int hero)
+{
+    const int round = state.fighters[0].wins + state.fighters[1].wins + 1;
+    if (state.history.size() == HistoryLimit)
+        state.history.erase(state.history.begin());
+    const bool shot = spot != HitSpot::Ringout && spot != HitSpot::Timeout;
+    state.history.push_back({round, state.turn.index + 1, hero, damage, spot,
+                             shot && state.turn.guardHit, shot && state.turn.super});
 }
 
 void Match::startNextTurn()
@@ -319,7 +344,6 @@ void Match::stepKnockout(float dt)
 void Match::updateDrone()
 {
     drone->get<Transform>()->x = droneX(state.arenaTime);
-    drone->get<Sprite>()->frame = static_cast<int>(state.arenaTime * 10) % 2;
 }
 
 void Match::stepPhysics(float dt)
@@ -373,7 +397,6 @@ void Match::step(float dt, std::array<Control, 2> &controls)
         auto &b = *hero.get<PhysicsBody>();
         const auto &t = *hero.get<Transform>();
         auto &in = controls[i];
-        f.braceTime = decay(f.braceTime, dt);
         f.attack = decay(f.attack, dt);
         f.recoil = decay(f.recoil, dt);
         float axis = 0;
@@ -415,10 +438,11 @@ void Match::step(float dt, std::array<Control, 2> &controls)
                     endShot(HitSpot::Timeout);
             }
         }
-        if (phase == ShotPhase::Flight && i != turn.hero && in.block && !turn.blocked)
+        if (phase != ShotPhase::Result && turn.phase != ShotPhase::Result && i != turn.hero &&
+            in.block && f.shields > 0 && !turn.guarding)
         {
-            f.braceTime = BraceDuration;
-            turn.blocked = true;
+            --f.shields;
+            turn.guarding = true;
         }
         in.block = in.super = in.tap = in.lock = false;
         f.knockback *= std::max(0.0f, 1 - dt * (f.grounded ? 6 : 4));
@@ -488,11 +512,14 @@ void Match::hit(GameObject &hero, GameObject &projectile)
     const float location = spot == HitSpot::Head ? 1.45f : spot == HitSpot::Body ? 1.0f : .72f;
     const float force = std::clamp(std::hypot(body.velocityX, body.velocityY), 180.0f, 520.0f);
     const float strength = 9 + (force - 180) * .065f;
-    const bool braced = f.braceTime > 0;
+    const bool braced = state.turn.guarding;
     state.turn.guardHit = braced;
     const int damage = static_cast<int>(std::lround(strength * location * (shot.shooter ? 1.12f : 1.0f) *
                         (shot.super ? 1.65f : 1.0f) * (braced ? .5f : 1.0f)));
     const int lost = std::min(f.hp, damage);
+    auto &shooter = state.fighters[shot.shooter];
+    ++shooter.hits;
+    shooter.damageDealt += lost;
     f.hp -= lost;
     f.knockback = std::copysign((70 + damage * 3) * (braced ? .55f : 1.0f), body.velocityX);
     f.recoil = braced ? .08f : .19f;
@@ -517,6 +544,8 @@ void Match::emitImpact(const GameObject &projectile)
 
 void Match::knockOut(int loser, Cause cause)
 {
+    if (cause == Cause::Ringout)
+        recordShot(HitSpot::Ringout, 0, loser);
     state.cause = cause;
     deathPending = true;
     gameplay.raiseDeath(*fighters[loser], nullptr, cause == Cause::Hit ? "knockout" : "ring-out");
@@ -545,13 +574,28 @@ void Match::updatePoses()
 Control Match::rival(int hero) const
 {
     const auto &turn = state.turn;
-    if (state.phase != Phase::Fighting || turn.phase != ShotPhase::Aim || turn.hero != hero ||
+    if (state.phase != Phase::Fighting)
+        return {};
+    const auto &bot = *fighters[hero]->get<Transform>();
+    const auto &fighter = state.fighters[hero];
+    if (turn.phase == ShotPhase::Flight && turn.hero != hero && fighter.shields > 0 &&
+        !turn.guarding && (fighter.hp <= 65 || turn.super))
+    {
+        bool guard = false;
+        objects.forEach<Shot, Transform, PhysicsBody>([&](const GameObject &, const Shot &, const Transform &t, const PhysicsBody &v)
+        {
+            const SDL_FPoint from{t.x + t.width / 2, t.y + t.height / 2};
+            const float time = (bot.x + bot.width / 2 - from.x) / v.velocityX;
+            const float y = shotPosition(from, {v.velocityX, v.velocityY}, time).y;
+            guard |= time > 0 && time < .3f && y > bot.y && y < bot.y + bot.height;
+        });
+        return {0, 0, false, guard};
+    }
+    if (turn.phase != ShotPhase::Aim || turn.hero != hero ||
         turn.time > AimSeconds - .6f)
         return {};
 
     const auto &target = *fighters[1 - hero]->get<Transform>();
-    const auto &bot = *fighters[hero]->get<Transform>();
-    const auto &fighter = state.fighters[hero];
     const int facing = target.x < bot.x ? -1 : 1;
     const auto from = muzzle(bot, facing);
     const float distance = std::abs(target.x + FighterWidth / 2 - from.x);

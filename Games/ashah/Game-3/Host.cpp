@@ -1,6 +1,7 @@
 #include "Host.h"
 
 #include <algorithm>
+#include <sstream>
 
 namespace cape
 {
@@ -148,7 +149,7 @@ void Host::tick(float dt, double time)
     const auto &turn = match.round().turn;
     if (rosterChanged || selectionChanged || time >= nextStatus || oldRound != match.round().id ||
         oldPhase != match.round().phase || turn.index != oldTurn.index || turn.phase != oldTurn.phase ||
-        turn.blocked != oldTurn.blocked || turn.charging != oldTurn.charging || turn.locked != oldTurn.locked ||
+        turn.guarding != oldTurn.guarding || turn.charging != oldTurn.charging || turn.locked != oldTurn.locked ||
         hp[0] != match.round().fighters[0].hp ||
         hp[1] != match.round().fighters[1].hp)
     {
@@ -162,6 +163,10 @@ void Host::status()
     const auto &r = match.round();
     const auto &a = r.fighters[0], &b = r.fighters[1];
     const auto &turn = r.turn;
+    std::ostringstream history;
+    for (const auto &entry : r.history)
+        history << entry.round << ' ' << entry.turn << ' ' << entry.hero << ' ' << entry.damage << ' '
+                << static_cast<int>(entry.spot) << ' ' << entry.blocked << ' ' << entry.super << ' ';
     std::array<uint32_t, 2> owners{};
     for (const auto &seat : seats)
         if (seat.hero >= 0)
@@ -173,7 +178,10 @@ void Host::status()
         {"winner", int64_t{r.winner}}, {"player0", int64_t{seats[0].owner}}, {"player1", int64_t{seats[1].owner}},
         {"owner0", int64_t{owners[0]}}, {"owner1", int64_t{owners[1]}},
         {"hp0", int64_t{a.hp}}, {"hp1", int64_t{b.hp}}, {"wins0", int64_t{a.wins}}, {"wins1", int64_t{b.wins}},
-        {"brace0", double{a.braceTime}}, {"brace1", double{b.braceTime}},
+        {"shields0", int64_t{a.shields}}, {"shields1", int64_t{b.shields}},
+        {"shots0", int64_t{a.shots}}, {"shots1", int64_t{b.shots}},
+        {"hits0", int64_t{a.hits}}, {"hits1", int64_t{b.hits}},
+        {"dealt0", int64_t{a.damageDealt}}, {"dealt1", int64_t{b.damageDealt}}, {"history", history.str()},
         {"aim0", double{a.aim}}, {"aim1", double{b.aim}},
         {"facing0", int64_t{a.facing}}, {"facing1", int64_t{b.facing}},
         {"super0", int64_t{a.superReady}}, {"super1", int64_t{b.superReady}},
@@ -181,7 +189,7 @@ void Host::status()
         {"shot", int64_t{static_cast<int>(turn.phase)}}, {"spot", int64_t{static_cast<int>(turn.spot)}},
         {"damage", int64_t{turn.damage}}, {"turn_time", double{turn.time}}, {"power", double{turn.charge}},
         {"charging", int64_t{turn.charging}}, {"super", int64_t{turn.super}},
-        {"locked", int64_t{turn.locked}}, {"blocked", int64_t{turn.blocked}}, {"guard_hit", int64_t{turn.guardHit}}};
+        {"locked", int64_t{turn.locked}}, {"guarding", int64_t{turn.guarding}}, {"guard_hit", int64_t{turn.guardHit}}};
     server.broadcastEvent(std::move(event));
 }
 }

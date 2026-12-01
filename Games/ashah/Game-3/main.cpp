@@ -59,6 +59,8 @@ int main(int argc, char **argv)
             }
             if (Input::isKeyJustPressed(SDL_SCANCODE_F))
                 objects.toggleScaleMode();
+            if (Input::isKeyJustPressed(SDL_SCANCODE_H))
+                view.toggleHistory();
             const bool enter = Input::isKeyJustPressed(SDL_SCANCODE_RETURN);
             const bool tab = Input::isKeyJustPressed(SDL_SCANCODE_TAB);
             if (!replay.isPlaying())
@@ -68,7 +70,7 @@ int main(int argc, char **argv)
             {
                 const float dt = engine.getFrameRealDelta();
                 const auto phase = client->round().phase;
-                const bool choosing = (phase == cape::Phase::Waiting || phase == cape::Phase::Finished) &&
+                const bool choosing = !view.historyOpen() && (phase == cape::Phase::Waiting || phase == cape::Phase::Finished) &&
                                       client->isPlayer() && client->hero() < 0;
                 if (client->hero() >= 0)
                     selected = client->hero();
@@ -91,7 +93,7 @@ int main(int argc, char **argv)
 
             const int hero = local->round().soloHero;
             const auto phase = local->round().phase;
-            if (!replay.isPlaying() && (phase == cape::Phase::Ready || phase == cape::Phase::Finished))
+            if (!replay.isPlaying() && !view.historyOpen() && (phase == cape::Phase::Ready || phase == cape::Phase::Finished))
             {
                 if (tab)
                     controls.action(cape::SelectAction, static_cast<float>(1 - hero));

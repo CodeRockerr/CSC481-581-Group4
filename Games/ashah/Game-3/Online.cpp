@@ -3,6 +3,7 @@
 #include <stdexcept>
 
 #include <algorithm>
+#include <sstream>
 
 namespace cape
 {
@@ -86,9 +87,27 @@ void Client::accept(const Event &event)
     turn.charging = integer(*data, "charging") == 1;
     turn.super = integer(*data, "super") == 1;
     turn.locked = integer(*data, "locked") == 1;
-    turn.blocked = integer(*data, "blocked") == 1;
+    turn.guarding = integer(*data, "guarding") == 1;
     turn.guardHit = integer(*data, "guard_hit") == 1;
     state.winner = static_cast<int>(integer(*data, "winner"));
+    state.history.clear();
+    const auto list = data->find("history");
+    const auto *entries = list == data->end() ? nullptr : std::get_if<std::string>(&list->second);
+    if (entries)
+    {
+        std::istringstream rows(*entries);
+        ShotReport entry;
+        int spot = 0;
+        while (state.history.size() < HistoryLimit &&
+               rows >> entry.round >> entry.turn >> entry.hero >> entry.damage >> spot >> entry.blocked >> entry.super)
+        {
+            if (entry.hero >= 0 && entry.hero < 2 && spot > 0 && spot <= static_cast<int>(HitSpot::Ringout))
+            {
+                entry.spot = static_cast<HitSpot>(spot);
+                state.history.push_back(entry);
+            }
+        }
+    }
     for (int i = 0; i < 2; ++i)
     {
         players[i] = static_cast<uint32_t>(integer(*data, i ? "player1" : "player0"));
@@ -96,7 +115,10 @@ void Client::accept(const Event &event)
         auto &f = state.fighters[i];
         f.hp = static_cast<int>(integer(*data, i ? "hp1" : "hp0"));
         f.wins = static_cast<int>(integer(*data, i ? "wins1" : "wins0"));
-        f.braceTime = static_cast<float>(number(*data, i ? "brace1" : "brace0"));
+        f.shields = static_cast<int>(integer(*data, i ? "shields1" : "shields0"));
+        f.shots = static_cast<int>(integer(*data, i ? "shots1" : "shots0"));
+        f.hits = static_cast<int>(integer(*data, i ? "hits1" : "hits0"));
+        f.damageDealt = static_cast<int>(integer(*data, i ? "dealt1" : "dealt0"));
         f.aim = static_cast<float>(number(*data, i ? "aim1" : "aim0"));
         f.facing = integer(*data, i ? "facing1" : "facing0") == -1 ? -1 : 1;
         f.superReady = integer(*data, i ? "super1" : "super0") == 1;
@@ -107,9 +129,6 @@ void Client::update(float dt, Control control, int choice)
 {
     bridge->pump();
     heartbeat -= dt;
-    for (auto &f : state.fighters)
-        f.braceTime = std::max(0.0f, f.braceTime - dt);
-
     if (state.phase == Phase::Fighting && state.turn.phase == ShotPhase::Aim)
     {
         state.turn.time = std::max(0.0f, state.turn.time - dt);

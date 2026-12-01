@@ -20,6 +20,14 @@ constexpr std::array<const char *, 2> Names{"VOLT", "FROST"};
 constexpr std::array<int, 2> EffectFrames{13, 23};
 constexpr int GuardFrames = 16;
 
+const char *hitLabel(HitSpot spot)
+{
+    constexpr std::array<const char *, 9> labels{"", "HEAD HIT", "BODY HIT", "LEG HIT", "MISSED", "TIME IS UP",
+                                                "BARRIER HIT", "DRONE HIT", "RING OUT"};
+    const auto index = static_cast<std::size_t>(spot);
+    return index < labels.size() ? labels[index] : "";
+}
+
 std::vector<SDL_FRect> row(int columns, float stride, float left, float top, float width, float height)
 {
     std::vector<SDL_FRect> result;
@@ -66,8 +74,8 @@ View::View(Engine &engine)
     superShots[0] = atlas({{"super_volt.png", effectCells(SuperFrames[0], 72, 32)}}, 72, 32, false);
     superShots[1] = atlas({{"super_frost.png", {{224, 11, 60, 30}, {353, 11, 60, 30},
                                                {480, 11, 60, 30}, {602, 11, 60, 30}}}}, 60, 30, false);
-    obstacles[0] = obstacleArt(false);
-    obstacles[1] = obstacleArt(true);
+    obstacles[0] = atlas({{"barricade.png", {{106, 325, 1314, 472}}}}, 90, 32, true);
+    obstacles[1] = atlas({{"drone.png", {{91, 128, 1714, 574}}}}, 84, 28, false);
     effects[0] = atlas({{"static.png", effectCells(EffectFrames[0], 112, 112)}}, 96, 96, false);
     effects[1] = atlas({{"shatter.png", effectCells(EffectFrames[1], 100, 64)}}, 96, 96, false);
     shields[0] = atlas({{"shield_bubble.png", effectCells(GuardFrames, 72, 88)}}, 140, 152, true);
@@ -172,41 +180,6 @@ View::Texture View::atlas(const std::vector<Frames> &strips, int width, int heig
     return output;
 }
 
-View::Texture View::obstacleArt(bool moving)
-{
-    auto output = target(moving ? 128 : 60, moving ? 28 : 40);
-    begin(output.get());
-    if (moving)
-    {
-        for (int i = 0; i < 2; ++i)
-        {
-            const float x = 64 * i;
-            rect(x + 3, 9, 58, 16, {18, 23, 46, 255});
-            rect(x + 13, 2, 38, 25, {22, 31, 60, 255});
-            rect(x + 16, 4, 32, 3, {184, 208, 240, 255});
-            rect(x + 16, 7, 32, 16, {64, 85, 119, 255});
-            rect(x + 22, 11, 20, 7, {11, 38, 64, 255});
-            rect(x + 28, 12, 8, 5, i ? Colors[1] : Cream);
-            rect(x + 5, 12, 8, 7, Colors[0]);
-            rect(x + 51, 12, 8, 7, Colors[0]);
-            rect(x + 7, 23, 5, i ? 5 : 3, Colors[1]);
-            rect(x + 52, 23, 5, i ? 3 : 5, Colors[1]);
-        }
-    }
-    else
-    {
-        rect(0, 0, 60, 40, {20, 25, 42, 255});
-        rect(3, 2, 54, 6, {211, 144, 65, 255});
-        rect(3, 9, 54, 24, {60, 64, 89, 255});
-        rect(3, 34, 54, 4, {116, 127, 155, 255});
-        for (int x = 8; x < 50; x += 10)
-            for (int row = 0; row < 5; ++row)
-                rect(x + row, 14 + row * 2, 4, 2, Colors[0]);
-    }
-    SDL_SetRenderTarget(renderer, nullptr);
-    return output;
-}
-
 void View::dress(GameObject &object, uint16_t kind)
 {
     auto &sprite = *object.get<Sprite>();
@@ -214,7 +187,7 @@ void View::dress(GameObject &object, uint16_t kind)
     {
         const bool moving = kind == DroneKind;
         sprite.texture = obstacles[moving].get();
-        sprite.frameCount = moving ? 2 : 1;
+        sprite.frameCount = 1;
         sprite.layer = 3;
     }
     else if (kind >= SuperKind)
@@ -274,21 +247,22 @@ const GameObject *View::fighterObject(int hero, bool online) const
                   : objects.findByName(hero ? "Frost" : "Volt");
 }
 
-void View::updateGuards(const Round &round, bool online)
+void View::updateGuards(const Round &round, bool online, float dt)
 {
+    const bool guarding = round.phase == Phase::Fighting && round.turn.guarding;
+    guardAge = guarding ? guardAge + dt : 0;
     for (int i = 0; i < 2; ++i)
     {
         auto &sprite = *guards[i]->get<Sprite>();
-        const auto time = round.fighters[i].braceTime;
         const auto *hero = fighterObject(i, online);
-        sprite.visible = hero && time > 0 && round.phase == Phase::Fighting;
+        sprite.visible = hero && guarding && i != round.turn.hero;
         if (sprite.visible)
         {
             const auto &fighter = *hero->get<Transform>();
             auto &guard = *guards[i]->get<Transform>();
             guard.x = fighter.x + (fighter.width - guard.width) / 2;
             guard.y = fighter.y + fighter.height - guard.height;
-            sprite.frame = std::clamp(static_cast<int>((BraceDuration - time) * GuardFrames / BraceDuration), 0, GuardFrames - 1);
+            sprite.frame = static_cast<int>(guardAge * GuardFrames) % GuardFrames;
         }
     }
 }
@@ -314,7 +288,7 @@ void View::draw(const Round &round, const Client *client, int selected, float dt
                 dress(object, name == "patrol drone" ? DroneKind : BarrierKind);
         });
 
-    updateGuards(round, online);
+    updateGuards(round, online, dt);
     activeEffects.erase(std::remove_if(activeEffects.begin(), activeEffects.end(), [&](Effect &effect)
     {
         effect.age += dt;
@@ -334,8 +308,9 @@ void View::draw(const Round &round, const Client *client, int selected, float dt
     if (phase == Phase::Fighting)
         drawTurn(round, hero, online);
     rect(0, 0, Width, 3, {153, 142, 255, 220});
-    score(round.fighters[0], 0, false);
-    score(round.fighters[1], 1, true);
+    const bool guarding = phase == Phase::Fighting && round.turn.guarding;
+    score(round.fighters[0], 0, guarding && round.turn.hero == 1);
+    score(round.fighters[1], 1, guarding && round.turn.hero == 0);
     center("CAPE CLASH", 32, Cream, 2.7f);
     center(online ? "MULTIPLAYER" : "SOLO", 64, Muted, 1.4f);
 
@@ -348,23 +323,26 @@ void View::draw(const Round &round, const Client *client, int selected, float dt
     if (phase == Phase::Fighting || phase == Phase::Knockout)
         center(hero == 0 ? "YOU ARE VOLT" : hero == 1 ? "YOU ARE FROST" : "WATCHING", 130, Cream, 1.5f);
 
-    if (phase == Phase::Finished || phase == Phase::Knockout)
+    if (!showHistory && phase == Phase::Finished)
+        drawScorecard(round);
+    else if (!showHistory && phase == Phase::Knockout)
     {
         const int winner = std::clamp(round.winner, 0, 1);
-        const std::string title = std::string(Names[winner]) +
-            (phase == Phase::Finished ? " WINS THE MATCH" : " WINS THE ROUND");
+        const std::string title = std::string(Names[winner]) + " WINS THE ROUND";
         const std::string detail = round.cause == Cause::Ringout ? "RING OUT" :
-            "KNOCKOUT  /  -" + std::to_string(round.turn.damage) + " HP";
-        message(title.c_str(), detail.c_str(), Colors[winner], phase == Phase::Finished ? 195 : 243);
+            std::string(round.turn.guardHit ? "BLOCKED  /  -" : "KNOCKOUT  /  -") +
+                std::to_string(round.turn.damage) + " HP";
+        message(title.c_str(), detail.c_str(), Colors[winner], 243);
     }
 
-    if (phase == Phase::Ready || phase == Phase::Waiting || phase == Phase::Finished)
+    if (!showHistory && (phase == Phase::Ready || phase == Phase::Waiting || phase == Phase::Finished))
     {
         if (!online || client->isPlayer())
         {
             if (phase != Phase::Finished)
                 message("CHOOSE YOUR FIGHTER", "First to 3 wins.", Cream, 195);
-            picker(selected, online ? client->takenHero() : -1, online && hero >= 0, online);
+            picker(selected, online ? client->takenHero() : -1, online && hero >= 0, online,
+                   phase == Phase::Finished ? 412 : 278);
         }
         else if (phase == Phase::Waiting)
             message(round.id == 0 ? "JOINING GAME" : "WAITING FOR A SPOT",
@@ -373,10 +351,12 @@ void View::draw(const Round &round, const Client *client, int selected, float dt
     if (!online && engine.getTimeline(Engine::PlayerTime).isPaused())
         message("PAUSED", "Press P to resume.", Cream, 492);
 
+    if (showHistory)
+        drawHistory(round);
     rect(0, 664, Width, 56, {11, 15, 37, 240});
     center("A/D  MOVE   UP/DOWN  AIM   ENTER  LOCK   HOLD/RELEASE SPACE  SHOOT   SHIFT  BLOCK   S  SUPER", 675, Cream, 1.45f);
-    center(online ? "F  DISPLAY MODE    ESC  QUIT" :
-           "P  PAUSE    1/2/3  SPEED    F  DISPLAY MODE    F5/F6/F7  RECORD / STOP / PLAY    ESC  QUIT",
+    center(online ? "F  DISPLAY MODE    H  HISTORY    ESC  QUIT" :
+           "P  PAUSE  1/2/3  SPEED  F  DISPLAY  H  HISTORY  F5/F6/F7  RECORD / STOP / PLAY  ESC  QUIT",
            698, Muted, 1.4f);
     SDL_SetRenderTarget(renderer, nullptr);
 }
@@ -412,6 +392,8 @@ void View::drawTurn(const Round &round, int localHero, bool online)
     rect(426, 156, 428, 3, color);
     const std::string title = localHero == turn.hero ? "YOUR TURN" : std::string(Names[turn.hero]) + "'S TURN";
     center(title.c_str(), 173, color, 2);
+    const char *guard = turn.guarding ? "SHIELD UP" :
+        round.fighters[1 - turn.hero].shields == 0 ? "NO SHIELDS LEFT" : "PRESS SHIFT TO GUARD";
     if (turn.phase == ShotPhase::Aim)
     {
         const auto time = static_cast<int>(std::ceil(turn.time));
@@ -425,21 +407,22 @@ void View::drawTurn(const Round &round, int localHero, bool online)
         const std::string power = turn.charging ? "POWER " + std::to_string(percent) + "%" :
                                   turn.locked ? "SPACE TO CHARGE" : "PATH AT 60% POWER";
         text(power.c_str(), 609, 232, Cream, 1.35f);
+        if (localHero == 1 - turn.hero)
+        {
+            rect(475, 270, 330, 29, Panel);
+            center(guard, 278, Cream, 1.4f);
+        }
     }
     else if (turn.phase == ShotPhase::Flight)
     {
         const char *hint = turn.super ? "SUPER SHOT" : "SHOT IN THE AIR";
         if (localHero == 1 - turn.hero)
-            hint = round.fighters[localHero].braceTime > 0 ? "BLOCKING" :
-                   turn.blocked ? "BLOCK USED" : "SHIFT NEAR IMPACT";
+            hint = guard;
         center(hint, 217, Cream, 1.6f);
     }
     else
     {
-        constexpr std::array<const char *, 8> spots{"", "HEAD HIT", "BODY HIT", "LEG HIT", "MISSED", "TIME IS UP",
-                                                   "BARRIER HIT", "DRONE HIT"};
-        const auto index = static_cast<std::size_t>(turn.spot);
-        std::string label = index < spots.size() ? spots[index] : "";
+        std::string label = hitLabel(turn.spot);
         if (turn.guardHit)
             label += " / BLOCKED";
         if (turn.damage)
@@ -448,32 +431,83 @@ void View::drawTurn(const Round &round, int localHero, bool online)
     }
 }
 
-void View::picker(int selected, int taken, bool locked, bool online)
+void View::picker(int selected, int taken, bool locked, bool online, float top)
 {
     for (int i = 0; i < 2; ++i)
     {
         const float x = i ? 662 : 318;
         const auto color = i == selected ? Colors[i] : Muted;
-        rect(x, 278, 300, 130, Panel);
-        rect(x, 278, 300, i == selected ? 4 : 2, color);
+        rect(x, top, 300, 130, Panel);
+        rect(x, top, 300, i == selected ? 4 : 2, color);
         const SDL_FRect source{0, 0, FighterWidth, FighterHeight};
-        const SDL_FRect dest{x + 9, 286, 109, 109};
+        const SDL_FRect dest{x + 9, top + 8, 109, 109};
         SDL_RenderTexture(renderer, heroes[i].get(), &source, &dest);
-        text(Names[i], x + 120, 302, color, 2.4f);
-        text(i ? "STRONGER SHOTS" : "FASTER SHOTS", x + 120, 335, Cream, 1.3f);
+        text(Names[i], x + 120, top + 24, color, 2.4f);
+        text(i ? "SNOW GODDESS" : "GOD OF THUNDER", x + 120, top + 57, Cream, 1.3f);
         if (taken == i)
-            text("TAKEN", x + 120, 371, Muted, 1.4f);
+            text("TAKEN", x + 120, top + 93, Muted, 1.4f);
         else if (i == selected)
-            text(locked ? "READY" : "SELECTED", x + 120, 371, color, 1.4f);
+            text(locked ? "READY" : "SELECTED", x + 120, top + 93, color, 1.4f);
     }
     const char *hint = locked ? "WAITING FOR THE OTHER PLAYER" :
                           online ? "TAB TO SWITCH    ENTER WHEN READY" : "TAB TO SWITCH    ENTER TO PLAY";
-    rect(365, 418, 550, 34, Panel);
-    center(hint, 430, Cream, 1.65f);
+    rect(365, top + 140, 550, 34, Panel);
+    center(hint, top + 152, Cream, 1.65f);
 }
 
-void View::score(const Fighter &fighter, int hero, bool reverse)
+void View::drawHistory(const Round &round)
 {
+    rect(265, 156, 750, 365, Panel);
+    rect(265, 156, 750, 3, Muted);
+    center("MATCH HISTORY", 176, Cream, 2.4f);
+    center(round.history.empty() ? "NO TURNS RECORDED YET" : "LAST 8 TURN RESULTS", 213, Muted, 1.4f);
+    float y = 241;
+    for (auto it = round.history.rbegin(); it != round.history.rend(); ++it)
+    {
+        const auto &entry = *it;
+        const auto turn = "R" + std::to_string(entry.round) + " T" + std::to_string(entry.turn);
+        text(turn.c_str(), 289, y, Muted, 1.45f);
+        text(Names[entry.hero], 415, y, Colors[entry.hero], 1.45f);
+        std::string result = hitLabel(entry.spot);
+        if (entry.super)
+            result += " / SUPER";
+        if (entry.blocked)
+            result += " / BLOCKED";
+        text(result.c_str(), 530, y, Cream, 1.45f);
+        if (entry.damage)
+            text(("-" + std::to_string(entry.damage) + " HP").c_str(), 891, y, Cream, 1.45f);
+        y += 28;
+    }
+    center("H  CLOSE HISTORY", 491, Muted, 1.4f);
+}
+
+void View::drawScorecard(const Round &round)
+{
+    const int winner = std::clamp(round.winner, 0, 1);
+    const auto title = std::string(Names[winner]) + " WINS THE MATCH";
+    rect(318, 155, 644, 240, Panel);
+    rect(318, 155, 644, 3, Colors[winner]);
+    center(title.c_str(), 174, Colors[winner], 2.6f);
+    text(Names[0], 664, 216, Colors[0], 1.7f);
+    text(Names[1], 803, 216, Colors[1], 1.7f);
+    const auto &a = round.fighters[0];
+    const auto &b = round.fighters[1];
+    auto stat = [&](const char *label, float y, int volt, int frost)
+    {
+        text(label, 347, y, Muted, 1.55f);
+        text(std::to_string(volt).c_str(), 670, y, Cream, 1.55f);
+        text(std::to_string(frost).c_str(), 810, y, Cream, 1.55f);
+    };
+    stat("ROUNDS WON", 246, a.wins, b.wins);
+    stat("SHOTS FIRED", 273, a.shots, b.shots);
+    stat("HITS", 300, a.hits, b.hits);
+    stat("DAMAGE DEALT", 327, a.damageDealt, b.damageDealt);
+    stat("SHIELDS USED", 354, ShieldCharges - a.shields, ShieldCharges - b.shields);
+}
+
+void View::score(const Fighter &fighter, int hero, bool guarding)
+{
+    const bool reverse = hero == 1;
     constexpr float box = 346;
     const float x = reverse ? Width - box - 28 : 28;
     const auto color = Colors[hero];
@@ -488,8 +522,9 @@ void View::score(const Fighter &fighter, int hero, bool reverse)
         rect(reverse ? x + 330 - health : x + 16, 66, health, 13, color);
     for (int n = 0; n < WinsNeeded; ++n)
         rect(x + 17 + n * 18, 93, 12, 10, n < fighter.wins ? color : SDL_Color{72, 79, 114, 255});
-    const char *badge = fighter.braceTime > 0 ? "BLOCKING" : fighter.superReady ? "SUPER READY" : "SUPER USED";
-    text(badge, x + 169, 92, fighter.braceTime > 0 || fighter.superReady ? color : Muted, 1.15f);
+    const char *badge = guarding ? "SHIELD UP" : fighter.superReady ? "SUPER READY" : "SUPER USED";
+    text(("SHIELDS " + std::to_string(fighter.shields) + "/2").c_str(), x + 80, 92, Cream, 1.15f);
+    text(badge, x + 218, 92, guarding || fighter.superReady ? color : Muted, 1.15f);
 }
 
 void View::message(const char *title, const char *detail, SDL_Color color, float y)

@@ -12,8 +12,8 @@ constexpr int Width = 1280, Height = 720;
 constexpr float LeftEdge = 72, RightEdge = 1208, Roof = 586;
 constexpr int FighterWidth = 136, FighterHeight = 136;
 constexpr int PoolSize = 128, WinsNeeded = 3;
-constexpr int Health = 100;
-constexpr float BraceDuration = 1, AimSeconds = 15, ChargeSeconds = 1.25f;
+constexpr int Health = 100, ShieldCharges = 2, HistoryLimit = 8;
+constexpr float AimSeconds = 15, ChargeSeconds = 1.25f;
 constexpr float ShotGravity = 185, MinAim = -18, MaxAim = 64;
 constexpr uint16_t FighterKind = 240, ShotKind = 242, SuperKind = 244;
 constexpr uint16_t BarrierKind = 246, DroneKind = 247;
@@ -32,7 +32,7 @@ constexpr const char *SelectAction = "cape_select";
 enum class Phase { Waiting, Ready, Fighting, Knockout, Finished };
 enum class Cause { None, Hit, Ringout };
 enum class ShotPhase { Aim, Flight, Result };
-enum class HitSpot { None, Head, Body, Legs, Miss, Timeout, Barrier, Drone };
+enum class HitSpot { None, Head, Body, Legs, Miss, Timeout, Barrier, Drone, Ringout };
 
 struct Control
 {
@@ -48,8 +48,9 @@ struct Control
 struct Fighter
 {
     int hp = Health, wins = 0, facing = 1;
+    int shields = ShieldCharges, shots = 0, hits = 0, damageDealt = 0;
     bool grounded = true, superReady = true;
-    float aim = 20, braceTime = 0, attack = 0, recoil = 0;
+    float aim = 20, attack = 0, recoil = 0;
     float knockback = 0, walk = 0;
 };
 
@@ -59,7 +60,20 @@ struct Turn
     ShotPhase phase = ShotPhase::Aim;
     HitSpot spot = HitSpot::None;
     float time = AimSeconds, charge = 0;
-    bool charging = false, super = false, locked = false, blocked = false, guardHit = false;
+    bool charging = false, super = false, locked = false, guarding = false, guardHit = false;
+};
+
+struct ShotReport
+{
+    int round = 0, turn = 0, hero = 0, damage = 0;
+    HitSpot spot = HitSpot::None;
+    bool blocked = false, super = false;
+
+    bool operator==(const ShotReport &other) const
+    {
+        return round == other.round && turn == other.turn && hero == other.hero && damage == other.damage &&
+               spot == other.spot && blocked == other.blocked && super == other.super;
+    }
 };
 
 struct Round
@@ -68,6 +82,7 @@ struct Round
     Cause cause = Cause::None;
     std::array<Fighter, 2> fighters{};
     Turn turn;
+    std::vector<ShotReport> history;
     int id = 0, winner = -1, soloHero = 0;
     float time = 0, arenaTime = 0;
 };
@@ -120,6 +135,7 @@ private:
     void startNextTurn();
     void updateDrone();
     void endShot(HitSpot spot, int damage = 0);
+    void recordShot(HitSpot spot, int damage, int hero);
     void fire();
     bool spawnShot(ShotState shot);
     void hit(GameObject &fighter, GameObject &shot);
