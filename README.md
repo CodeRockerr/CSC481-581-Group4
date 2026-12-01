@@ -133,11 +133,10 @@ for controls, multiplayer commands, and Milestones 1–5 verification.
 ./build/Release/cape_clash --solo
 ```
 
-Choose Volt or Frost and take turns aiming and charging shots. Play against
-the computer or another player online. Press **Shift** to block and use
-**S** for one Super Shot per match. The
-[Cape Clash guide](Games/ashah/Game-3/README.md) covers solo replay,
-multiplayer setup, and how to test Milestones 1–5.
+Play as Volt or Frost in a turn-based rooftop duel. Aim and charge shots
+around the barricade and patrol drone, and win three rounds to win the match.
+Play against the computer or another player. For setup, controls, multiplayer,
+replay, and milestone checks, see the [Cape Clash guide](Games/ashah/Game-3/README.md).
 
 ### Cave Ninja
 
