@@ -1,16 +1,16 @@
 # CSC 481/581 Game Engine — Group 4
 
 Game Engine Construction project at NC State. A shared C++17/SDL3 engine supports
-three individual games and the graphics, timing, object-model, and networking
+the individual games and the graphics, timing, object-model, and networking
 features developed across Milestones 1–4. Milestone 4 adds queued gameplay events,
 networked interactions, and offline recording/playback through the shared engine.
 Milestone 5 adds a tested custom pool allocator, optional pooled GameObjectManager
-storage, and event-based input chords and sequences. New individual games remain
-separate work.
+storage, and event-based input chords and sequences.
 
 | Team member | Individual game | Guide |
 | --- | --- | --- |
 | Adit Jigneshbhai Shah | Lost Under the Sea: Abyss Run | [Game guide](Games/ashah/Game-1/README.md) |
+| Adit Jigneshbhai Shah | Midnight City | [Game guide](Games/ashah/Game-2/README.md) |
 | Sai Sumedh Kaveti | Cave Ninja | [Game guide](Games/skaveti/README.md) |
 | Yeva Mheryan | Hello Kitty Adventure | [Game guide](Games/ymherya/README.md) |
 
@@ -110,6 +110,22 @@ from its own pulse. H shows outcomes such as pearl collection, death, spawn, and
 received Sonar; the INPUT counter also counts neutral input updates each frame.
 On some keyboards, use Fn with the replay function keys.
 
+### Midnight City
+
+```sh
+./build/Release/midnight_city
+```
+
+Drive three clockwise laps and beat 55 seconds to qualify. Use **W or Up** to
+accelerate, **Space** to brake, and combine either accelerator key with **Space**
+for nitro. Avoid the moving maintenance vehicles and the fixed barricade. Use **H** to view checkpoint
+and recovery events. **F** toggles between fixed-pixel and proportional views.
+The results compare normal-speed runs with your session best.
+
+Midnight City supports offline replay, a client-server time trial with ghost cars
+and checkpoint messages, and a direct peer time trial. See the [Midnight City guide](Games/ashah/Game-2/README.md)
+for controls, multiplayer commands, and Milestones 1–5 verification.
+
 ### Cave Ninja
 
 ```sh
@@ -193,13 +209,13 @@ Use these matching pairs for the other games:
 | Cave Ninja | `./build/Release/skaveti_server` | `./build/Release/skaveti_game --client 127.0.0.1 5555 binary` |
 | Hello Kitty Adventure | `./build/Release/ymherya_server` | `./build/Release/ymherya_game --client 127.0.0.1 5555` |
 
-All three clients accept `binary` or `text` as the final format argument; binary
+These three clients accept `binary` or `text` as the final format argument. Binary
 is the default. Run one matching server per session;
 servers using the same port cannot run simultaneously.
 
 ### Peer-to-peer
 
-All three games accept direct peer sessions without a game server.
+The three original platformers accept direct peer sessions without a game server.
 For two local Ashah players, run these in separate terminals:
 
 ```sh
@@ -217,8 +233,10 @@ moving objects derive their phase from a negotiated clock anchor. The lower port
 initiates each connection.
 
 Use **client-server mode** for the Milestone 4 network-event demonstrations.
-The current PeerSession path replicates object state; Sonar, remote-death events,
-and rescue messages use NetworkClient and NetEventBridge.
+The current PeerSession path replicates object state. Sonar, remote-death events,
+rescue messages, and racing checkpoint notices use NetworkClient and NetEventBridge.
+The [Midnight City guide](Games/ashah/Game-2/README.md#multiplayer-time-trial) lists its
+server on port 5556 and the direct peer commands.
 
 ## Shared engine architecture
 
@@ -339,6 +357,7 @@ that can affect playback.
 | Individual game | Four required events | Networked interaction | Replay |
 | --- | --- | --- | --- |
 | Lost Under the Sea (CSC581) | Movement intent, pickups/hazards, life loss, checkpoint respawn | Sonar pulse protects a nearby teammate | F5 / F6 / F7, offline |
+| Midnight City (CSC581) | Driving intent, traffic/rail collisions, wrecks, checkpoint respawn | Checkpoint and lap announcements in the other client | F5 / F6 / F7, offline |
 | Cave Ninja (CSC581) | Movement intent, hazard/checkpoint contacts, death, checkpoint respawn | Death notification flashes the remote ninja and updates the count | R / T / Y, offline |
 | Hello Kitty Adventure (CSC481) | Movement intent, Kuromi/pit contacts, heart loss, named respawn | FriendFell, Rescue, and RescueAccepted coordinate a single rescue per fall | Not implemented; optional for CSC481 in the assignment |
 
@@ -569,15 +588,21 @@ To run the individual-game event/replay/network regressions:
 ctest --test-dir build -C Release -R "^(ashah_(m4|sonar_binary|sonar_text)|ymherya_rescue)_test$" --output-on-failure
 ```
 
-To run all seven Ashah checks, including gameplay, the complete route, pause,
-foundations, events/replay, and both Sonar formats:
+To run the Lost Under the Sea checks for gameplay, the full route, pause,
+foundations, events, replay, both Sonar formats, and Current Dash:
 
 ```sh
 ctest --test-dir build -C Release -R 'ashah_.*_test' --output-on-failure
 ```
 
-List registered tests with `ctest --test-dir build -C Release -N`. The combined
-suite registers 22 tests. `pool_allocator_test` checks the allocator,
+Run Midnight City gameplay and loopback network checks with:
+
+```sh
+ctest --test-dir build -C Release -j 1 -R "^midnight_city(_network)?_test$" --output-on-failure
+```
+
+List registered tests with `ctest --test-dir build -C Release -N`.
+`pool_allocator_test` checks the allocator,
 `pooled_object_manager_test` checks manager integration, and `input_chord_test`
 and `input_chord_integration_test` check chord detection and event/replay behavior.
 `event_manager_test`, `event_chain_test`,
@@ -694,6 +719,7 @@ and actual submissions remain separate deliverables.
 Engine/include/   Shared engine interfaces and components
 Engine/src/       Graphics, physics, timing, objects, events, replay, and networking
 Games/ashah/Game-1/  Lost Under the Sea: Abyss Run
+Games/ashah/Game-2/  Midnight City
 Games/skaveti/    Cave Ninja
 Games/ymherya/    Hello Kitty Adventure
 Tests/            Shared tests and the headless networking benchmark client
