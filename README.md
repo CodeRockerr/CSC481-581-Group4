@@ -165,8 +165,14 @@ See the [Cave Ninja guide](Games/skaveti/README.md) for further details.
 Two non-platformer arcade games on the pooled GameObjectManager (pools of 320 and 340).
 A / D (or Left / Right) move, Space fires or serves, and holding A + D together is an
 input chord: a five-bolt spread shot in Space Invaders, a three-way multiball split in
-Brick Breaker. P pauses; Enter restarts after a win or loss. `ctest -R skaveti` runs both
-games headless, including the chord and pause checks. See the [game guide](Games/skaveti/README.md).
+Brick Breaker. P pauses; Enter restarts after a win or loss. To run both games headless,
+including the chord and pause checks, from the repository root:
+
+```sh
+ctest --test-dir build -C Release -R '^skaveti_(invaders|breaker)_test$' --output-on-failure
+```
+
+See the [game guide](Games/skaveti/README.md).
 
 ### Hello Kitty Adventure
 
