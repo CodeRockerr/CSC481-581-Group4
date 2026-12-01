@@ -11,6 +11,7 @@ storage, and event-based input chords and sequences.
 | --- | --- | --- |
 | Adit Jigneshbhai Shah | Lost Under the Sea: Abyss Run | [Game guide](Games/ashah/Game-1/README.md) |
 | Adit Jigneshbhai Shah | Midnight City | [Game guide](Games/ashah/Game-2/README.md) |
+| Adit Jigneshbhai Shah | Cape Clash | [Game guide](Games/ashah/Game-3/README.md) |
 | Sai Sumedh Kaveti | Cave Ninja | [Game guide](Games/skaveti/README.md) |
 | Yeva Mheryan | Hello Kitty Adventure | [Game guide](Games/ymherya/README.md) |
 
@@ -125,6 +126,17 @@ The results compare normal-speed runs with your session best.
 Midnight City supports offline replay, a client-server time trial with ghost cars
 and checkpoint messages, and a direct peer time trial. See the [Midnight City guide](Games/ashah/Game-2/README.md)
 for controls, multiplayer commands, and Milestones 1–5 verification.
+
+### Cape Clash
+
+```sh
+./build/Release/cape_clash --solo
+```
+
+Play as Volt or Frost in a turn-based rooftop duel. Aim and charge shots
+around the barricade and patrol drone, and win three rounds to win the match.
+Play against the computer or another player. For setup, controls, multiplayer,
+replay, and milestone checks, see the [Cape Clash guide](Games/ashah/Game-3/README.md).
 
 ### Cave Ninja
 
@@ -358,6 +370,7 @@ that can affect playback.
 | --- | --- | --- | --- |
 | Lost Under the Sea (CSC581) | Movement intent, pickups/hazards, life loss, checkpoint respawn | Sonar pulse protects a nearby teammate | F5 / F6 / F7, offline |
 | Midnight City (CSC581) | Driving intent, traffic/rail collisions, wrecks, checkpoint respawn | Checkpoint and lap announcements in the other client | F5 / F6 / F7, offline |
+| Cape Clash (CSC581) | Fighter input, projectile hits, knockouts, round respawns | Both clients receive hit effects and round results | F5 / F6 / F7, offline |
 | Cave Ninja (CSC581) | Movement intent, hazard/checkpoint contacts, death, checkpoint respawn | Death notification flashes the remote ninja and updates the count | R / T / Y, offline |
 | Hello Kitty Adventure (CSC481) | Movement intent, Kuromi/pit contacts, heart loss, named respawn | FriendFell, Rescue, and RescueAccepted coordinate a single rescue per fall | Not implemented; optional for CSC481 in the assignment |
 
@@ -601,6 +614,12 @@ Run Midnight City gameplay and loopback network checks with:
 ctest --test-dir build -C Release -j 1 -R "^midnight_city(_network)?_test$" --output-on-failure
 ```
 
+Run Cape Clash combat, replay, pool, input, and two-client checks with:
+
+```sh
+ctest --test-dir build -C Release -j 1 -R '^cape_clash_(solo|network)_test$' --output-on-failure
+```
+
 List registered tests with `ctest --test-dir build -C Release -N`.
 `pool_allocator_test` checks the allocator,
 `pooled_object_manager_test` checks manager integration, and `input_chord_test`
@@ -720,6 +739,7 @@ Engine/include/   Shared engine interfaces and components
 Engine/src/       Graphics, physics, timing, objects, events, replay, and networking
 Games/ashah/Game-1/  Lost Under the Sea: Abyss Run
 Games/ashah/Game-2/  Midnight City
+Games/ashah/Game-3/  Cape Clash
 Games/skaveti/    Cave Ninja
 Games/ymherya/    Hello Kitty Adventure
 Tests/            Shared tests and the headless networking benchmark client
