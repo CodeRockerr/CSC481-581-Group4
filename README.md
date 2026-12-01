@@ -13,6 +13,8 @@ storage, and event-based input chords and sequences.
 | Adit Jigneshbhai Shah | Midnight City | [Game guide](Games/ashah/Game-2/README.md) |
 | Adit Jigneshbhai Shah | Cape Clash | [Game guide](Games/ashah/Game-3/README.md) |
 | Sai Sumedh Kaveti | Cave Ninja | [Game guide](Games/skaveti/README.md) |
+| Sai Sumedh Kaveti | Space Invaders | [Game guide](Games/skaveti/README.md) |
+| Sai Sumedh Kaveti | Brick Breaker | [Game guide](Games/skaveti/README.md) |
 | Yeva Mheryan | Hello Kitty Adventure | [Game guide](Games/ymherya/README.md) |
 
 ## Build and run
@@ -164,6 +166,25 @@ replica flash red on other clients and increments their `remote deaths` count.
 The title shows `REC`, `REPLAY`, or `live` for offline recording and playback.
 
 See the [Cave Ninja guide](Games/skaveti/README.md) for further details.
+
+### Space Invaders and Brick Breaker (Milestone 5)
+
+```sh
+./build/Release/skaveti_invaders
+./build/Release/skaveti_breaker
+```
+
+Two non-platformer arcade games on the pooled GameObjectManager (pools of 320 and 340).
+A / D (or Left / Right) move, Space fires or serves, and holding A + D together is an
+input chord: a five-bolt spread shot in Space Invaders, a three-way multiball split in
+Brick Breaker. P pauses; Enter restarts after a win or loss. To run both games headless,
+including the chord and pause checks, from the repository root:
+
+```sh
+ctest --test-dir build -C Release -R '^skaveti_(invaders|breaker)_test$' --output-on-failure
+```
+
+See the [game guide](Games/skaveti/README.md).
 
 ### Hello Kitty Adventure
 
@@ -740,7 +761,7 @@ Engine/src/       Graphics, physics, timing, objects, events, replay, and networ
 Games/ashah/Game-1/  Lost Under the Sea: Abyss Run
 Games/ashah/Game-2/  Midnight City
 Games/ashah/Game-3/  Cape Clash
-Games/skaveti/    Cave Ninja
+Games/skaveti/    Cave Ninja, Space Invaders, Brick Breaker
 Games/ymherya/    Hello Kitty Adventure
 Tests/            Shared tests and the headless networking benchmark client
 Tools/            Performance experiment runner and analysis
