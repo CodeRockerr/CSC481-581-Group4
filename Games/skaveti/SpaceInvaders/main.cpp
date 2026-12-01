@@ -270,9 +270,12 @@ int main(int argc, char *argv[])
 
     // ------------------------------------------------------------------ event handlers
     // Chord action: the engine's chord system raises this Input event; the handler only records the wish.
+    // A chord pressed while the player timeline is paused is dropped, so it cannot fire on resume.
     Arcade::registerMoveChord(Invaders::SpreadShotAction);
     events.subscribe(EventTypes::Input, [&](const Event &event)
                      {
+        if (playerTime.isPaused())
+            return;
         const auto *input = std::get_if<InputEvent>(&event.payload);
         if (input && input->value != 0.0f && Arcade::isMoveChord(input->action, Invaders::SpreadShotAction))
             state.spreadRequested = true; });
@@ -383,6 +386,19 @@ int main(int argc, char *argv[])
     int firstScore = 0;
     int firstSpreads = 0;
     std::size_t firstPeak = 0;
+    // Pause check (stage 0, first frames): while paused the bot keeps pressing Space and A + D;
+    // nothing may fire, and no request may be left over for after the resume.
+    constexpr int PauseCheckFrames = 30;
+    int pauseCheckFrame = 0;      // 0 = not started, 1..PauseCheckFrames = paused, -1 = done
+    int pausedSpreads = 0;
+    std::size_t pausedBolts = 0;
+    auto countPlayerBolts = [&]
+    {
+        std::size_t n = 0;
+        objects.forEach<Invaders::Bullet>([&](GameObject &, Invaders::Bullet &b)
+                                          { n += b.fromPlayer ? 1 : 0; });
+        return n;
+    };
     auto verifyFail = [&](const std::string &message)
     {
         if (verifyError.empty())
@@ -409,6 +425,26 @@ int main(int argc, char *argv[])
                     verifyFail("pool and manager disagree about live objects");
                 if (verifyClock > 400.0f)
                     verifyFail("stage " + std::to_string(verifyStage) + " did not finish in time");
+
+                if (verifyStage == 0 && pauseCheckFrame == 0 && state.phase == Phase::Playing)
+                {
+                    pausedSpreads = state.spreadsFired;
+                    pausedBolts = countPlayerBolts();
+                    playerTime.pause();
+                    pauseCheckFrame = 1;
+                }
+                else if (pauseCheckFrame > 0)
+                {
+                    if (state.spreadsFired != pausedSpreads || countPlayerBolts() > pausedBolts)
+                        verifyFail("the ship fired while the game was paused");
+                    if (state.spreadRequested)
+                        verifyFail("a chord pressed while paused was kept for after the resume");
+                    if (++pauseCheckFrame > PauseCheckFrames)
+                    {
+                        playerTime.unpause();
+                        pauseCheckFrame = -1;
+                    }
+                }
             }
 
             // ---- restart (Enter) ----
@@ -426,6 +462,8 @@ int main(int argc, char *argv[])
                     firstPeak = objects.poolPeakUsage();
                     if (state.score <= 0)
                         verifyFail("the scripted player scored nothing");
+                    if (pauseCheckFrame != -1)
+                        verifyFail("the pause check did not finish");
                     if (state.spreadsFired == 0)
                         verifyFail("the spread-shot chord never fired");
                 }
@@ -446,7 +484,7 @@ int main(int argc, char *argv[])
                     if (++verifyStage == 2)
                     {
                         std::cout << "invaders verify: first run " << (firstResult == Phase::Won ? "WON" : "LOST")
-                                  << " with score " << firstScore << " and " << firstSpreads << " spread shots, idle run LOST, level objects "
+                                  << " with score " << firstScore << " and " << firstSpreads << " spread shots, pause check OK, idle run LOST, level objects "
                                   << state.levelObjects << ", pool peak " << firstPeak << "/"
                                   << objects.poolCapacity() << ", spawns refused " << state.droppedSpawns
                                   << ", frames " << verifyFrames << '\n';
@@ -467,6 +505,7 @@ int main(int argc, char *argv[])
                 if (t.y > Invaders::ViewHeight)
                     t.y -= Invaders::ViewHeight + 4.0f; });
 
+            const bool paused = playerTime.isPaused();
             GameObject *player = objects.find(state.playerId);
             if (state.phase == Phase::Playing && player)
             {
@@ -495,7 +534,8 @@ int main(int argc, char *argv[])
 
                 const float muzzleX = pt.x + pt.width * 0.5f;
                 const float muzzleY = pt.y - Invaders::BulletHeight;
-                if (state.spreadRequested && state.spreadCooldown <= 0.0f)
+                // No actions while paused; a request left from the pause is discarded below.
+                if (!paused && state.spreadRequested && state.spreadCooldown <= 0.0f)
                 {
                     // Chord action: a fan of bolts, on its own cooldown.
                     for (int i = 0; i < Invaders::SpreadBullets; ++i)
@@ -508,7 +548,7 @@ int main(int argc, char *argv[])
                     state.fireCooldown = Invaders::FireCooldown;
                     ++state.spreadsFired;
                 }
-                else if (controls.fire && state.fireCooldown <= 0.0f)
+                else if (!paused && controls.fire && state.fireCooldown <= 0.0f)
                 {
                     spawnBullet(muzzleX, muzzleY, 0.0f, -Invaders::PlayerBulletSpeed, true);
                     state.fireCooldown = Invaders::FireCooldown;

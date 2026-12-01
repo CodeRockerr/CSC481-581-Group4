@@ -356,9 +356,12 @@ int main(int argc, char *argv[])
 
     // ------------------------------------------------------------------ event handlers
     // Chord action: the engine's chord system raises this Input event; the handler only records the wish.
+    // A chord pressed while the player timeline is paused is dropped, so it cannot split on resume.
     Arcade::registerMoveChord(Breaker::MultiballAction);
     events.subscribe(EventTypes::Input, [&](const Event &event)
                      {
+        if (playerTime.isPaused())
+            return;
         const auto *input = std::get_if<InputEvent>(&event.payload);
         if (input && input->value != 0.0f && Arcade::isMoveChord(input->action, Breaker::MultiballAction))
             state.multiballRequested = true; });
@@ -462,6 +465,22 @@ int main(int argc, char *argv[])
     int firstScore = 0;
     int firstSplits = 0;
     std::size_t firstPeak = 0;
+    // Pause checks (stage 0). The bot keeps pressing Space and A + D while paused:
+    //   1. before the serve: the ball must stay on the paddle;
+    //   2. once the ball moves and the chord is ready: no split, and no request left for the resume.
+    constexpr int PauseCheckFrames = 30;
+    int pauseCheck = 0;           // which check is running (1 or 2), 0 = none
+    int pauseChecksDone = 0;
+    int pauseFrame = 0;
+    int pausedSplits = 0;
+    std::size_t pausedBalls = 0;
+    auto countBalls = [&]
+    {
+        std::size_t n = 0;
+        objects.forEach<Breaker::Ball>([&](GameObject &, Breaker::Ball &)
+                                       { ++n; });
+        return n;
+    };
     auto verifyFail = [&](const std::string &message)
     {
         if (verifyError.empty())
@@ -487,6 +506,34 @@ int main(int argc, char *argv[])
                     verifyFail("pool and manager disagree about live objects");
                 if (verifyClock > 600.0f)
                     verifyFail("stage " + std::to_string(verifyStage) + " did not finish in time");
+
+                const bool startServeCheck = pauseChecksDone == 0 && state.ballOnPaddle;
+                const bool startSplitCheck = pauseChecksDone == 1 && !state.ballOnPaddle &&
+                                             state.multiballCooldown <= 0.0f;
+                if (verifyStage == 0 && pauseCheck == 0 && state.phase == Phase::Playing &&
+                    (startServeCheck || startSplitCheck))
+                {
+                    pauseCheck = pauseChecksDone + 1;
+                    pauseFrame = 0;
+                    pausedSplits = state.splits;
+                    pausedBalls = countBalls();
+                    playerTime.pause();
+                }
+                else if (pauseCheck != 0)
+                {
+                    if (pauseCheck == 1 && !state.ballOnPaddle)
+                        verifyFail("the ball was served while the game was paused");
+                    if (state.splits != pausedSplits || countBalls() > pausedBalls)
+                        verifyFail("the multiball split while the game was paused");
+                    if (state.multiballRequested)
+                        verifyFail("a chord pressed while paused was kept for after the resume");
+                    if (++pauseFrame >= PauseCheckFrames)
+                    {
+                        playerTime.unpause();
+                        pauseCheck = 0;
+                        ++pauseChecksDone;
+                    }
+                }
             }
 
             // ---- restart (Enter) ----
@@ -504,6 +551,8 @@ int main(int argc, char *argv[])
                     firstPeak = objects.poolPeakUsage();
                     if (state.score <= 0)
                         verifyFail("the scripted player scored nothing");
+                    if (pauseChecksDone != 2)
+                        verifyFail("the pause checks did not finish");
                     if (state.splits == 0)
                         verifyFail("the multiball chord never fired");
                 }
@@ -526,7 +575,7 @@ int main(int argc, char *argv[])
                     {
                         std::cout << "breaker verify: first run " << (firstResult == Phase::Won ? "WON" : "LOST")
                                   << " with score " << firstScore << " and " << firstSplits
-                                  << " multiball splits, idle run LOST, level objects " << state.levelObjects
+                                  << " multiball splits, pause checks OK (serve + split), idle run LOST, level objects " << state.levelObjects
                                   << ", pool peak " << firstPeak << "/" << objects.poolCapacity()
                                   << ", spawns refused " << state.droppedSpawns << ", frames " << verifyFrames << '\n';
                         Arcade::requestQuit();
@@ -537,6 +586,7 @@ int main(int argc, char *argv[])
 
             state.clock += dt;
 
+            const bool paused = playerTime.isPaused();
             GameObject *paddle = objects.find(state.paddleId);
             if (state.phase == Phase::Playing && paddle)
             {
@@ -558,6 +608,8 @@ int main(int argc, char *argv[])
                 body.velocityX = controls.axis * input.moveSpeed;
                 pt.x = std::clamp(pt.x, Breaker::WallThickness, Breaker::ViewWidth - Breaker::WallThickness - pt.width);
                 state.multiballCooldown -= dt;
+                if (paused) // no serving or splitting while paused; the request is discarded below
+                    controls.launch = false;
 
                 // ---- serve ----
                 if (state.ballOnPaddle)
@@ -577,7 +629,7 @@ int main(int argc, char *argv[])
                 }
 
                 // ---- chord action: split every moving ball into three ----
-                if (state.multiballRequested && state.multiballCooldown <= 0.0f && !state.ballOnPaddle)
+                if (!paused && state.multiballRequested && state.multiballCooldown <= 0.0f && !state.ballOnPaddle)
                 {
                     struct Seed
                     {
