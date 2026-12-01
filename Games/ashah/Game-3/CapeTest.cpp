@@ -95,7 +95,7 @@ void testRules()
         require(objects.poolInUse() == arenaObjects && objects.poolPeakUsage() > arenaObjects,
                 "Spent shot should return its pool slot");
         auto result = match.round().turn;
-        advance(match, events, objects, 51);
+        advance(match, events, objects, 75);
         require(match.round().turn.hero == 1 && match.round().turn.index == 1,
                 "The turn should pass to the other fighter after the hit");
         return result;
@@ -118,18 +118,23 @@ void testRules()
     events.dispatch();
     auto longShot = match.capture();
     longShot.round.fighters[0].aim = 15;
-    longShot.round.turn.charge = 1;
-    longShot.round.turn.charging = true;
     match.restore(longShot);
+    advance(match, events, objects, 1, {0, 0, true, true});
+    require(!match.round().turn.guarding, "The shooter should not be able to raise the defender's shield");
+    advance(match, events, objects, 78, {0, 0, true}, {0, 0, false, true});
+    require(match.round().turn.phase == ShotPhase::Aim && match.round().turn.guarding,
+            "Shift should raise the shield before the opponent releases a shot");
     advance(match, events, objects, 1);
-    advance(match, events, objects, 66, {}, {0, 0, false, true});
-    require(match.round().turn.phase == ShotPhase::Flight && match.round().turn.blocked &&
-            match.round().fighters[1].braceTime == 0, "An early block should expire before a long shot arrives");
-    advance(match, events, objects, 1, {}, {0, 0, false, true});
+    advance(match, events, objects, 66);
+    require(match.round().turn.phase == ShotPhase::Flight && match.round().turn.guarding,
+            "The shield should stay active through a long flight after Shift is released");
     for (int i = 0; i < 90 && match.round().turn.phase == ShotPhase::Flight; ++i)
         advance(match, events, objects, 1);
-    require(match.round().turn.damage > 0 && !match.round().turn.guardHit,
-            "A second Shift press on the same shot should not refresh the shield");
+    require(match.round().turn.damage > 0 && match.round().turn.guardHit && !match.round().turn.guarding,
+            "A guarded impact should lower the shield and report reduced damage");
+    advance(match, events, objects, 75);
+    require(!match.round().turn.guarding && !match.round().turn.guardHit && match.round().turn.hero == 1,
+            "The shield and guard result should clear when the turn changes");
 
     match.start();
     events.dispatch();
@@ -201,6 +206,57 @@ void testRules()
     const auto resumed = match.capture().shots.front();
     require(resumed.x == moved.x && resumed.y == moved.y && resumed.vy == moved.vy,
             "A replay snapshot should preserve the projectile arc in flight");
+}
+
+void testShieldBudget()
+{
+    Engine engine("Cape Clash scorecard test", Width, Height);
+    auto &objects = engine.getObjects();
+    auto &events = engine.getEvents();
+    objects.usePool(PoolSize);
+    Match match(objects, events, engine.getCamera());
+    View view(engine);
+    match.start();
+    events.dispatch();
+
+    for (int round = 1; round <= WinsNeeded; ++round)
+    {
+        for (int defender = 0; defender < 2; ++defender)
+        {
+            auto shot = match.capture();
+            shot.round.turn = {};
+            shot.round.turn.hero = 1 - defender;
+            match.restore(shot);
+            const Control shield{0, 0, false, true};
+            const Control volt = defender == 0 ? shield : Control{};
+            const Control frost = defender == 1 ? shield : Control{};
+            advance(match, events, objects, 1, volt, frost);
+            advance(match, events, objects, 1, volt, frost);
+            require(match.round().fighters[defender].shields == std::max(0, ShieldCharges - round) &&
+                    match.round().turn.guarding == (round <= ShieldCharges),
+                    "Each fighter should get two shield uses across rounds and only spend one per shot");
+        }
+        auto edge = match.capture();
+        edge.poses[0][0] = LeftEdge - FighterWidth / 2 - 5;
+        edge.round.fighters[0].grounded = false;
+        match.restore(edge);
+        advance(match, events, objects, 145);
+        require(match.round().fighters[1].wins == round && match.round().history.back().round == round &&
+                match.round().history.back().spot == HitSpot::Ringout,
+                "History should retain the end of each round");
+    }
+    require(match.round().phase == Phase::Finished && match.round().history.size() == WinsNeeded,
+            "The scorecard should retain the match results");
+    view.draw(match.round(), nullptr, match.round().soloHero, 0);
+    captureFrame(engine, "cape-scorecard");
+    view.toggleHistory();
+    view.draw(match.round(), nullptr, match.round().soloHero, 0);
+    captureFrame(engine, "cape-history");
+    match.start();
+    events.dispatch();
+    require(match.round().fighters[0].shields == ShieldCharges &&
+            match.round().fighters[1].shields == ShieldCharges && match.round().history.empty(),
+            "A new match should give both fighters two shields and clear history");
 }
 
 void testObstacles()
@@ -392,7 +448,9 @@ void testReplay()
     }
     const auto expected = match.capture();
     require(expected.round.fighters[1].wins == 1 && expected.round.fighters[0].hp == Health &&
-            expected.round.phase == Phase::Fighting && !expected.round.fighters[1].superReady,
+            expected.round.phase == Phase::Fighting && !expected.round.fighters[1].superReady &&
+            expected.round.fighters[1].shots == 1 && expected.round.fighters[1].hits == 1 &&
+            expected.round.fighters[1].damageDealt == 30 && expected.round.history.size() == 1,
             "Solo recording should include a single-key Super Shot, knockout and respawn");
 
     replay.stop();
@@ -410,6 +468,7 @@ void testReplay()
     require(!replay.isPlaying() && result.poses == expected.poses && result.round.soloHero == 1 &&
             result.round.fighters[1].wins == expected.round.fighters[1].wins &&
             result.round.turn.hero == expected.round.turn.hero &&
+            result.round.history == expected.round.history &&
             result.round.fighters[1].superReady == expected.round.fighters[1].superReady,
             "Playback must repeat the shot and ignore live input");
 }
@@ -522,6 +581,7 @@ void testNetwork()
                 "Both clients should see the explicit aim lock");
         volt.control.charge = true;
         frost->control.charge = true;
+        frost->control.block = true;
         require(await([&] { return volt.client->round().turn.charging; }, 3s), "Volt should begin charging");
         const float lockedAngle = volt.client->round().fighters[0].aim;
         volt.control.aim = 1;
@@ -531,22 +591,15 @@ void testNetwork()
         }, 3s), "Both clients should receive the shot power");
         require(volt.client->round().fighters[0].aim == lockedAngle && frost->client->round().fighters[0].aim == lockedAngle,
                 "Both clients should hold the same angle while charging");
+        require(volt.client->round().turn.guarding && frost->client->round().turn.guarding &&
+                volt.client->round().fighters[1].shields == 1 && frost->client->round().fighters[1].shields == 1,
+                "Both clients should see the shield before the shot is released");
         require(volt.objects.poolInUse() == 4 && frost->objects.poolInUse() == 4,
                 "Holding Space and out-of-turn inputs must not launch a shot");
         volt.control.charge = false;
         frost->control.charge = false;
         require(await([&] { return volt.objects.poolInUse() == 5 && frost->objects.poolInUse() == 5; }, 3s),
                 "Releasing one charge should create one replicated shot");
-        require(await([&]
-        {
-            bool close = false;
-            frost->objects.forEach<NetworkIdentity, Transform>([&](GameObject &, const NetworkIdentity &id, const Transform &t)
-            {
-                close |= id.kind == ShotKind && t.x > 670;
-            });
-            return close;
-        }, 4s), "The incoming shot should reach blocking range");
-        frost->control.block = true;
         require(await([&] { return volt.impacts == 1 && frost->impacts == 1; }, 4s),
                 "Confirmed hit event did not reach both clients");
         require(await([&]
@@ -556,6 +609,10 @@ void testNetwork()
             return a.turn.phase == ShotPhase::Result && b.turn.phase == ShotPhase::Result &&
                    a.turn.spot == b.turn.spot && a.turn.guardHit && b.turn.guardHit &&
                    a.turn.damage == b.turn.damage && a.turn.damage > 0 &&
+                   a.history.size() == 1 && a.history == b.history && a.history.back().blocked &&
+                   a.fighters[0].shots == 1 && b.fighters[0].shots == 1 &&
+                   a.fighters[0].hits == 1 && b.fighters[0].hits == 1 &&
+                   a.fighters[0].damageDealt == a.turn.damage && b.fighters[0].damageDealt == a.turn.damage &&
                    a.fighters[1].hp == Health - a.turn.damage && b.fighters[1].hp == a.fighters[1].hp;
         }, 2s), "Both clients should report the same hit location and damage");
         volt.capture("cape-network-hit");
@@ -607,6 +664,7 @@ int main(int argc, char **argv)
         else
         {
             testRules();
+            testShieldBudget();
             testObstacles();
             testSoloOpponent();
             testAirborneKnockout();
