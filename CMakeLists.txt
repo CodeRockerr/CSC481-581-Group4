@@ -36,6 +36,7 @@ add_subdirectory(Games/skaveti)
 add_subdirectory(Games/ymherya)
 add_subdirectory(Games/ashah/Game-1)
 add_subdirectory(Games/ashah/Game-2)
+add_subdirectory(Games/ashah/Game-3)
 
 add_executable(engine_server
     ServerMain.cpp
