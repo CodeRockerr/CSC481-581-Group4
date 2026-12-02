@@ -4,25 +4,23 @@ Game Engine Construction project at NC State. A shared C++17/SDL3 engine support
 the individual games and the graphics, timing, object-model, and networking
 features developed across Milestones 1–4. Milestone 4 adds queued gameplay events,
 networked interactions, and offline recording/playback through the shared engine.
-Milestone 5 adds a tested custom pool allocator, optional pooled GameObjectManager
-storage, and event-based input chords and sequences.
+Milestone 5 adds a typed pool allocator, opt-in pooled GameObject storage, and
+event-based input chords and sequences. The three original platformers and five
+new games compile against the same engine. See [Homework 5 verification](#verify-homework-5)
+for manual demonstrations, automated tests, and submission materials.
 
-| Team member | Individual game | Guide |
+| Team member | Original platformer | Milestone 5 games |
 | --- | --- | --- |
-| Adit Jigneshbhai Shah | Lost Under the Sea: Abyss Run | [Game guide](Games/ashah/Game-1/README.md) |
-| Adit Jigneshbhai Shah | Midnight City | [Game guide](Games/ashah/Game-2/README.md) |
-| Adit Jigneshbhai Shah | Cape Clash | [Game guide](Games/ashah/Game-3/README.md) |
-| Sai Sumedh Kaveti | Cave Ninja | [Game guide](Games/skaveti/README.md) |
-| Sai Sumedh Kaveti | Space Invaders | [Game guide](Games/skaveti/README.md) |
-| Sai Sumedh Kaveti | Brick Breaker | [Game guide](Games/skaveti/README.md) |
-| Yeva Mheryan | Hello Kitty Adventure | [Game guide](Games/ymherya/README.md) |
+| Adit Jigneshbhai Shah (CSC 581) | [Lost Under the Sea: Abyss Run](Games/ashah/Game-1/README.md) | [Midnight City](Games/ashah/Game-2/README.md), [Cape Clash](Games/ashah/Game-3/README.md) |
+| Sai Sumedh Kaveti (CSC 581) | [Cave Ninja](Games/skaveti/README.md) | [Space Invaders and Brick Breaker](#space-invaders-and-brick-breaker-sai) |
+| Yeva Mheryan (CSC 481) | [Hello Kitty Adventure](Games/ymherya/README.md) | [Space Invaders](#space-invaders-yeva) |
 
 ## Build and run
 
 ### Requirements
 
 - A C++17 compiler: Xcode Command Line Tools on macOS, GCC/Clang on Linux, or MSVC on Windows.
-- CMake 3.16 or newer and Git.
+- CMake 3.20 or newer for the commands below, and Git.
 - Internet access for the first configuration, which fetches ZeroMQ 4.3.5.
 - Python 3 for performance analysis, with `matplotlib` for graphs. The experiment runner requires Bash.
 
@@ -46,7 +44,7 @@ repository root, after a successful Release build, copy the ZeroMQ runtime DLL:
 
 ```powershell
 Copy-Item .\build\_deps\libzmq-build\bin\Release\libzmq*.dll .\build\Release\ -Force
-ctest --test-dir build -C Release --output-on-failure
+ctest --test-dir build -C Release -j 1 --output-on-failure
 ```
 
 For Debug, build with `--config Debug`, use `bin\Debug` and `build\Debug` in the
@@ -90,6 +88,7 @@ and immunity to fish and sea urchins. The abyss death zone still costs a life.
 | Enter or Space | Start from the title screen |
 | A / D or Left / Right | Walk or steer |
 | Space, W, or Up | Jump; hold to swim upward |
+| A + Space or D + Space | Current Dash left or right while swimming |
 | S or Down | Descend faster or drop through an underwater shelf |
 | P | Pause/resume the entire local scene and gameplay timers |
 | F | Toggle fixed pixel sizes and proportional scaling |
@@ -113,17 +112,26 @@ from its own pulse. H shows outcomes such as pearl collection, death, spawn, and
 received Sonar; the INPUT counter also counts neutral input updates each frame.
 On some keyboards, use Fn with the replay function keys.
 
+Current Dash uses a separate 32-slot pool for its bubble trail. Press **H** to
+see the dash event and pool usage. The [game guide](Games/ashah/Game-1/README.md)
+covers the full mission, replay, and Sonar setup.
+
 ### Midnight City
 
 ```sh
 ./build/Release/midnight_city
 ```
 
-Drive three clockwise laps and beat 55 seconds to qualify. Use **W or Up** to
-accelerate, **Space** to brake, and combine either accelerator key with **Space**
-for nitro. Avoid the moving maintenance vehicles and the fixed barricade. Use **H** to view checkpoint
-and recovery events. **F** toggles between fixed-pixel and proportional views.
-The results compare normal-speed runs with your session best.
+Press **Enter** to start the countdown. Follow the checkpoints in order and
+finish three clockwise laps within 55 seconds at normal speed to qualify. Use
+**W / Up** to accelerate, **A / D** or **Left / Right** to steer, and **S / Down**
+to slow or reverse. Press **Space** to brake with the accelerator released. Use
+**W + Space** or **Up + Space** for nitro.
+
+A serious collision with a hazard or guardrail adds 2.5 seconds and returns the
+car to the last cleared checkpoint. The HUD names the cause, and **H** opens the
+event history. The results show lap splits, the recovery count, and the session
+best. Press **R** to race again.
 
 Midnight City supports offline replay, a client-server time trial with ghost cars
 and checkpoint messages, and a direct peer time trial. See the [Midnight City guide](Games/ashah/Game-2/README.md)
@@ -135,10 +143,16 @@ for controls, multiplayer commands, and Milestones 1–5 verification.
 ./build/Release/cape_clash --solo
 ```
 
-Play as Volt or Frost in a turn-based rooftop duel. Aim and charge shots
-around the barricade and patrol drone, and win three rounds to win the match.
-Play against the computer or another player. For setup, controls, multiplayer,
-replay, and milestone checks, see the [Cape Clash guide](Games/ashah/Game-3/README.md).
+Press **Tab** to choose Volt or Frost and **Enter** to start. On your turn, use
+**A / D** to move and **Up / Down** to aim. Press **Enter** or **Up + Down** to
+lock your aim. Hold **Space** to charge a shot and release it to fire. Aim around
+the moving drone and fixed barricade.
+
+Each fighter can raise a shield twice and use one Super Shot per match. Press
+**Shift** during the other fighter's turn to shield, or **S** on your turn to fire
+the Super Shot. The first fighter to win three rounds wins the match. **H** toggles
+match history. The [Cape Clash guide](Games/ashah/Game-3/README.md) covers replay,
+multiplayer setup, and milestone checks.
 
 ### Cave Ninja
 
@@ -167,7 +181,7 @@ The title shows `REC`, `REPLAY`, or `live` for offline recording and playback.
 
 See the [Cave Ninja guide](Games/skaveti/README.md) for further details.
 
-### Space Invaders and Brick Breaker (Milestone 5)
+### Space Invaders and Brick Breaker (Sai)
 
 ```sh
 ./build/Release/skaveti_invaders
@@ -177,12 +191,9 @@ See the [Cave Ninja guide](Games/skaveti/README.md) for further details.
 Two non-platformer arcade games on the pooled GameObjectManager (pools of 320 and 340).
 A / D (or Left / Right) move, Space fires or serves, and holding A + D together is an
 input chord: a five-bolt spread shot in Space Invaders, a three-way multiball split in
-Brick Breaker. P pauses; Enter restarts after a win or loss. To run both games headless,
-including the chord and pause checks, from the repository root:
-
-```sh
-ctest --test-dir build -C Release -R '^skaveti_(invaders|breaker)_test$' --output-on-failure
-```
+Brick Breaker. Space Invaders has five rows of enemies that move sideways and
+step down at the edges. In Brick Breaker, clear the board before you lose all
+three lives. **P** pauses either game, and **Enter** restarts after a win or loss.
 
 See the [game guide](Games/skaveti/README.md).
 
@@ -205,6 +216,18 @@ all clients clear the prompt after acceptance. Replay is not implemented in this
 CSC481 game, where the assignment makes it optional.
 
 See the [Hello Kitty guide](Games/ymherya/README.md) for rescue rules and tests.
+
+### Space Invaders (Yeva)
+
+```sh
+./build/Release/ymherya_invaders
+```
+
+Clear four rows of invaders before they reach your ship or you lose all three
+lives. Move with **A / D** or **Left / Right** and fire with **Space**, **W**, or
+**Up**. Press **A + Space** or **Left + Space** together for a three-shot spread.
+Press **P** to pause or **R** to restart. The window title shows the score, lives,
+and current and peak usage in the 64-slot GameObject pool.
 
 ## Multiplayer
 
@@ -230,9 +253,9 @@ Then start clients, choosing binary or text encoding independently:
 ./build/Release/ashah_game --client 127.0.0.1 5555 text
 ```
 
-For different computers, replace `127.0.0.1` with the server's address. A custom
-server port is a positional argument, for example `ashah_server 5566`; use that
-same port in each client command. Ashah clients also accept `--speed 0.5` or
+For different computers, replace `127.0.0.1` with the server's local network
+address. If you pass a custom join port to `ashah_server`, use that same port in
+each client command. Lost Under the Sea clients also accept `--speed 0.5` or
 `--speed 2` to select their initial time scale.
 
 Use these matching pairs for the other games:
@@ -240,11 +263,15 @@ Use these matching pairs for the other games:
 | Game | Server command | Client command |
 | --- | --- | --- |
 | Cave Ninja | `./build/Release/skaveti_server` | `./build/Release/skaveti_game --client 127.0.0.1 5555 binary` |
-| Hello Kitty Adventure | `./build/Release/ymherya_server` | `./build/Release/ymherya_game --client 127.0.0.1 5555` |
+| Hello Kitty Adventure | `./build/Release/ymherya_server` | `./build/Release/ymherya_game --client 127.0.0.1 5555 binary` |
+| Midnight City | `./build/Release/midnight_city_server` | `./build/Release/midnight_city --client 127.0.0.1 5556 binary` |
+| Cape Clash | `./build/Release/cape_clash_server` | `./build/Release/cape_clash --client 127.0.0.1 5557 binary` |
 
-These three clients accept `binary` or `text` as the final format argument. Binary
-is the default. Run one matching server per session;
-servers using the same port cannot run simultaneously.
+Use the matching client command in a separate terminal for each player. Each
+client can choose `binary` or `text` independently. In Cape Clash, pick a different
+fighter in each client and press **Enter** in both windows to start. Close other
+game servers on the same host first. They assign dedicated client connections
+from the same port range starting at TCP `6001`, even with different join ports.
 
 ### Peer-to-peer
 
@@ -399,8 +426,7 @@ that can affect playback.
 
 The shared [PoolAllocator](Engine/include/PoolAllocator.h) and its
 [automated tests](Tests/PoolAllocatorTest.cpp) are implemented. GameObjectManager
-supports optional pooled storage, described below. Existing games continue to use
-the default heap allocation path.
+supports optional pooled storage. The new Milestone 5 games enable it explicitly.
 
 #### Design decisions
 
@@ -450,12 +476,6 @@ Object destructors must not throw; constructors/destructors must not reenter the
 same pool. Allocation and release need external synchronization and must happen
 at safe points outside concurrent worker access.
 
-Sai's manager integration must preserve deferred destruction and release pooled
-objects with a pool-aware deleter. Clear the manager's owning pointers before
-releasing its pool. Existing heap-backed games should retain their behavior.
-The manager's reference-returning creation API must handle pool exhaustion
-explicitly, for example by throwing `std::bad_alloc`.
-
 #### Test the allocator
 
 From the repository root:
@@ -479,7 +499,8 @@ Background reading: [Kalevski's object-pooling example](https://dev.to/kalevski/
 ### Milestone 5 — Pooled GameObjectManager (Sai)
 
 Games opt in to pooled storage before creating any objects. Heap allocation stays
-the default, so Cave Ninja, Lost Under the Sea and Hello Kitty Adventure are unchanged.
+the default for the original platformers' main scenes. Lost Under the Sea also
+uses a separate 32-slot pool for its Current Dash bubble trail.
 
 ```cpp
 GameObjectManager &objects = engine.getObjects();
@@ -564,8 +585,7 @@ chord actions. On Windows, follow the runtime DLL instructions above before
 running the integration test.
 
 See the [input chord usage guide](Docs/Design/InputChord.md) for handlers, replay
-setup, design details, and troubleshooting. New games still need to demonstrate
-a distinct gameplay behavior triggered by a chord or sequence.
+setup, design details, and troubleshooting.
 
 Team design documents:
 
@@ -575,9 +595,74 @@ Team design documents:
 - [Timeline](Docs/Design/Design_Timeline.md), [client threads](Docs/Design/Design_ClientThreads.md), and [peer networking](Docs/Design/Design_P2P.md)
 - [Milestone 4 events and replay](Docs/Design/Design_Events.md), [gameplay events](Docs/Design/GamePlayEvents.md), and [networked events](Docs/Design/Design_NetEvents.md)
 
+## Verify Homework 5
+
+Homework 5 requires a shared engine submission with a custom allocator and
+event-based chords or sequences. Each student builds a playable non-platformer
+on that engine. CSC 581 students build a second non-platformer, for three games
+total including the original platformer. CSC 481 students may submit that third
+game optionally. The original platformers can keep their existing object storage.
+
+### Check the new games
+
+Try each listed key on its own before pressing the combination. The combination
+should produce the listed action. Repeat an action that creates short-lived
+objects to see the game reuse the pool slots.
+
+| Game | Pool | Chord to try |
+| --- | ---: | --- |
+| Adit's Midnight City | 72 | **W + Space** or **Up + Space** activates nitro. Acceleration and braking work individually. |
+| Adit's Cape Clash | 128 | **Up + Down** locks the shot angle. Either arrow alone adjusts the aim. |
+| Sai's Space Invaders | 320 | **A + D** or **Left + Right** fires a five-bolt spread. Both keys move the ship individually. |
+| Sai's Brick Breaker | 340 | **A + D** or **Left + Right** splits active balls into three. Both keys move the paddle individually. |
+| Yeva's Space Invaders | 64 | **A + Space** or **Left + Space** fires a three-shot spread. The keys separately move and fire. |
+
+To check the mechanics in play:
+
+- **Lost Under the Sea:** Press **H** and dash in open water. Check the history
+  entry and watch the pool count fall as the bubbles expire.
+- **Midnight City:** Trigger nitro, then hit the barricade. Check that the car
+  returns to the last checkpoint and the HUD shows the 2.5-second penalty.
+- **Cape Clash:** With two clients, hold **Space** to charge a shot as one fighter
+  and press **Shift** in the other window to shield. After the shot, compare the
+  hit result, health, and shield count in both windows.
+
+Build in Release, then run these commands from the repository root. The first
+command checks the allocator and input system. The second checks the individual
+projects, including Lost Under the Sea's optional Current Dash upgrade.
+
+```sh
+ctest --test-dir build -C Release -R '^(pool_allocator|pooled_object_manager|input_chord|input_chord_integration)_test$' --output-on-failure
+ctest --test-dir build -C Release -j 1 -R '^(ashah_m5|midnight_city(_network)?|cape_clash_(solo|network)|skaveti_(invaders|breaker)|ymherya_invaders)_test$' --output-on-failure
+```
+
+### Verified build
+
+All 30 registered Release tests passed in a clean macOS build of `a551ccb`,
+including loopback multiplayer checks. All eight game executables launched in a
+headless startup check. The [test commands below](#tests) reproduce the full
+suite and list the additional Debug checks. [Source revision](https://github.com/CodeRockerr/CSC481-581-Group4/tree/a551ccb95f1be80625a167b9c02dee70473f71e4)
+
+### Submit and document
+
+- Submit the shared engine once for the team. Submit each student's games and
+  individual reflection through the corresponding assignment entries.
+- The reflection is 3–5 pages, with at least two single-spaced pages. Explain the
+  engine and game design, the tradeoffs, the changes needed to reuse the engine,
+  what worked, and what you would change. Include line counts and percentages from
+  a source diff between the original platformer and each new game. For three games,
+  also report the lines that stayed the same across all three.
+- Cite sources and assets. Reference the screenshots in the text and put them in
+  an appendix outside the page count.
+
+Sai's [individual reflection](Docs/Team/Sai%20Sumedh/Milestone-5_%20Sai%20Sumedh%20Kaveti%20%28Individual%20Game%20Submission%29.pdf)
+includes screenshots and a code comparison. From the repository root, run
+`python3 Tools/reuse_diff.py --baseline b87a7a9` to reproduce the counts for his
+games and compare the shared engine to its pre-Milestone-5 baseline.
+
 ## Manual Milestone 4 verification
 
-1. **Local events:** In each game, move/jump, touch a hazard, and observe death and
+1. **Local events:** In an original platformer, move/jump, touch a hazard, and observe death and
    checkpoint respawn. Ashah's H panel shows outcomes and its final life ends the
    dive. Kitty loses a heart, then refills and restarts after its last heart.
 2. **Ashah network event:** Start `ashah_server` and two matching clients. Keep the
@@ -607,26 +692,26 @@ assume that layout; an external build needs those tests' working directory set t
 the repository root. After the Release build above:
 
 ```sh
-ctest --test-dir build -C Release --output-on-failure
+ctest --test-dir build -C Release -j 1 --output-on-failure
 ```
 
 To run the five shared Milestone 4 checks:
 
 ```sh
-ctest --test-dir build -C Release -R "^(event_manager|event_chain|engine_events|replay|net_events)_test$" --output-on-failure
+ctest --test-dir build -C Release -j 1 -R '^(event_manager|event_chain|engine_events|replay|net_events)_test$' --output-on-failure
 ```
 
 To run the individual-game event/replay/network regressions:
 
 ```sh
-ctest --test-dir build -C Release -R "^(ashah_(m4|sonar_binary|sonar_text)|ymherya_rescue)_test$" --output-on-failure
+ctest --test-dir build -C Release -j 1 -R '^(ashah_(m4|sonar_binary|sonar_text)|ymherya_rescue)_test$' --output-on-failure
 ```
 
 To run the Lost Under the Sea checks for gameplay, the full route, pause,
 foundations, events, replay, both Sonar formats, and Current Dash:
 
 ```sh
-ctest --test-dir build -C Release -R 'ashah_.*_test' --output-on-failure
+ctest --test-dir build -C Release -j 1 -R '^ashah_.*_test$' --output-on-failure
 ```
 
 Run Midnight City gameplay and loopback network checks with:
@@ -666,7 +751,7 @@ before running these tests, as described above. Run network tests serially and
 close existing game servers first; the tests start their own loopback servers.
 If a test fails, rerun it with `ctest --test-dir build -C Release -R "test_name" -V`.
 
-## Current limitations and submission checklist
+## Current limitations
 
 - Cave Ninja's animation reads `playerTime.getLastDelta()` in
   [main.cpp](Games/skaveti/main.cpp). During playback at a different frame rate,
@@ -680,14 +765,6 @@ If a test fails, rerun it with `ctest --test-dir build -C Release -R "test_name"
   its 90-second CTest limit with an unoptimized Debug/software-rendering build;
   the Debug command above checks the older assertion-based shared tests.
 - Hello Kitty does not implement replay; it is optional for CSC481 in the assignment.
-
-The source code and this guide are only part of the submission. Each individual
-write-up must include engine design/rationale, the game's event and network
-mechanics, critical reflection and limitations, and an appendix of screenshots
-referenced in the text. Provide attribution for consulted sources and assets.
-Confirm the team engine source, each individual game, and the individual reports
-are submitted to the correct assignment entries; repository presence alone does
-not submit them.
 
 ## CSC581 performance analysis
 
@@ -762,9 +839,9 @@ Games/ashah/Game-1/  Lost Under the Sea: Abyss Run
 Games/ashah/Game-2/  Midnight City
 Games/ashah/Game-3/  Cape Clash
 Games/skaveti/    Cave Ninja, Space Invaders, Brick Breaker
-Games/ymherya/    Hello Kitty Adventure
+Games/ymherya/    Hello Kitty Adventure, Space Invaders (ymherya_invaders/)
 Tests/            Shared tests and the headless networking benchmark client
-Tools/            Performance experiment runner and analysis
+Tools/            Performance experiments and code-reuse analysis
 Docs/Design/      Architecture and gameplay design documents
 Docs/Results/     Benchmark data, summaries, and figures
 Docs/Milestones/  Existing team engine documents
